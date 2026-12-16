@@ -11,8 +11,8 @@
   const CODES = Object.keys(D.chars);
   const pad2 = n => String(n).padStart(2, '0');
   const split = s => [...s].map((c, i) => c === ' ' ? ' ' : `<span class="ch" style="--i:${i}">${c}</span>`).join('');
-  const hd = (no, o, noP) => `<div class="hd"><div class="hd-lab"><b>${no}</b><i></i>${o.en}</div><h2>${split(o.h)}</h2>${!noP && typeof o.p === 'string' ? `<p>${o.p}</p>` : ''}</div>`;
-  const wm = o => `<div class="wm" aria-hidden="true">${o.wm}</div>`;
+  const hd = (o, v, noP) => `<div class="hd${v ? ' hd-' + v : ''}"><span class="hd-seal" aria-hidden="true">${o.wm}</span><h2>${split(o.h)}</h2><i class="hd-cut"></i>${!noP && typeof o.p === 'string' ? `<p>${o.p}</p>` : ''}</div>`;
+  const wm = (o, v) => `<div class="wm${v ? ' wm-' + v : ''}" aria-hidden="true">${o.wm}</div>`;
   const face = c => `${IMG}av/${c}.webp`;
 
   /* ── 소리: 효과음은 합성, 음악은 영상의 가야금 곡 ── */
@@ -170,25 +170,20 @@
   const Gate = (() => {
     const g = $('#gate'); let opened = false, tm = [];
     function build() {
-      const H = D.hero;
-      g.classList.add('idle');
-      g.innerHTML = `<div class="gate-in"><div class="gate-mark" aria-hidden="true">天魔神敎</div><div class="gate-lines">${H.gate.map(() => '<p></p>').join('')}</div><div class="gate-eye"><i></i><span>${H.hint}</span></div></div><button class="gate-skip" type="button">${H.skip}</button>`;
-      const ps = $$('.gate-lines p', g);
-      if (RM) { ps.forEach((p, i) => p.textContent = H.gate[i]); g.classList.add('ready'); }
-      else {
-        let li = 0, n = 0;
-        const step = () => {
-          if (opened) return;
-          const full = H.gate[li]; n++;
-          ps[li].innerHTML = full.slice(0, n) + '<i class="cr"></i>';
-          if (n >= full.length) { ps[li].textContent = full; li++; n = 0; if (li >= H.gate.length) { g.classList.add('ready'); return; } tm.push(setTimeout(step, 520)); }
-          else tm.push(setTimeout(step, 58));
-        };
-        tm.push(setTimeout(step, 700));
-        tm.push(setTimeout(() => g.classList.add('ready'), 2600));
-      }
-      g.addEventListener('click', e => open(!!e.target.closest('.gate-skip'), e));
-      addEventListener('keydown', e => { if (!opened && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); open(false); } });
+      g.classList.add('idle'); g.setAttribute('role', 'button'); g.setAttribute('tabindex', '0'); g.setAttribute('aria-label', D.hero.enter);
+      /* 팔괘 · 눈금 · 감은 눈. 글자는 두지 않는다 */
+      const tri = ['111', '011', '101', '001', '110', '010', '100', '000'].map((t, k) => `<g transform="rotate(${k * 45} 300 300)">${[...t].map((v, r) => `<path d="M276 ${40 + r * 12}${v === '1' ? 'h48' : 'h19m10 0h19'}"/>`).join('')}</g>`).join('');
+      const tick = Array.from({ length: 72 }, (_, k) => `<path d="M300 ${k % 6 ? 92 : 86}v${k % 6 ? 7 : 16}" transform="rotate(${k * 5} 300 300)"/>`).join('');
+      g.innerHTML = `<div class="gate-art" aria-hidden="true"><i class="g-moon"></i>
+        <svg class="g-ring" viewBox="0 0 600 600"><g class="g-tri">${tri}</g><g class="g-tick">${tick}</g><circle class="g-c1" cx="300" cy="300" r="220"/><circle class="g-c2" cx="300" cy="300" r="176"/><circle class="g-arc" cx="300" cy="300" r="198" pathLength="100"/>
+          <g class="g-lidw"><g class="g-lid"><path d="M100 300Q300 222 500 300"/><path d="M100 300Q300 378 500 300"/></g></g><path class="g-dia" d="M300 8l7 10l-7 10l-7 -10zM300 564l7 10l-7 10l-7 -10zM8 300l10 -7l10 7l-10 7zM564 300l10 -7l10 7l-10 7z"/></svg>
+        <i class="g-pulse"></i><i class="g-pulse p2"></i></div><i class="g-beam" aria-hidden="true"></i>${['tl', 'tr', 'bl', 'br'].map(c => `<i class="g-cn ${c}" aria-hidden="true"></i>`).join('')}`;
+      const v = $('.hv'); if (v) v.play().catch(() => { });
+      setTimeout(() => g.classList.add('ready'), 80);
+      g.addEventListener('click', () => open(false));
+      addEventListener('keydown', e => { if (!opened && (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape')) { e.preventDefault(); open(false); } });
+      addEventListener('wheel', () => open(false), { passive: true, once: true });
+      g.addEventListener('touchmove', () => open(false), { passive: true, once: true });
     }
     function open(instant) {
       if (opened) return; opened = true; tm.forEach(clearTimeout);
@@ -216,12 +211,12 @@
         <div class="story-bgs">${A.beats.map((b, i) => b[3] ? `<i${i ? '' : ' class="on"'} style="background-image:url(${IMG}${b[3]})"></i>` : `<div class="story-mosaic">${rows}</div>`).join('')}</div>
         <div class="story-shade"></div>
         <div class="story-wms" aria-hidden="true">${A.beats.map((b, i) => `<b${i ? '' : ' class="on"'}>${b[2]}</b>`).join('')}</div>
-        <div class="wrap story-in">${hd('01', A, true)}
+        <div class="wrap story-in">${hd(A, '', true)}
           <div class="beats">${A.beats.map((b, i) => `<article class="beat${i ? '' : ' on'}"><span class="beat-no">${b[0]}</span><h3>${b[1]}</h3><p>${A.p[i]}</p></article>`).join('')}</div>
           <div class="story-prog">${A.beats.map(() => '<i></i>').join('')}</div>
         </div></div></div>
       <div class="wrap facts"><figure class="cover" data-r="left" data-tilt><img loading="lazy" src="${IMG}cover.jpg" alt="${A.coverAlt}" width="720" height="1080"></figure>
-        <div class="fact-grid" data-r>${A.facts.map(f => `<div class="fact"><em data-count="${f.n}">0</em><i>${f.u}</i><span>${f.l}</span></div>`).join('')}</div></div>`;
+        <div class="fact-grid" data-r>${A.facts.map((f, i) => `<div class="fact" style="--k:${i}"><em data-count="${f.n}">0</em><i>${f.u}</i><span>${f.l}</span></div>`).join('')}</div></div>`;
   }
   let storyIdx = -1;
   function story() {
@@ -242,14 +237,14 @@
   function buildCast() {
     const C = D.cast;
     const tabs = [[C.all, CODES]].concat(C.groups);
-    $('#cast').innerHTML = `${wm(C)}<div class="wrap">${hd('02', C)}
+    $('#cast').innerHTML = `${wm(C, 'c')}<div class="wrap">${hd(C, 'c')}
       <div class="tabs" data-r>${tabs.map((t, i) => `<button type="button" data-g="${i}"${i ? '' : ' class="on"'}>${t[0]}<i>${t[1].length}</i></button>`).join('')}</div>
-      <div class="cards">${CODES.map((c, i) => { const ch = D.chars[c]; return `<button class="card" type="button" data-c="${c}" data-r data-tilt style="--c:${ch.color};--dl:${(i % 4) * 70}ms" aria-label="${ch.name}"><img loading="lazy" src="${IMG}card/${c}.webp" alt="${ch.name} · ${ch.role}" width="960" height="662"><span class="card-meta"><b>${pad2(i + 1)}</b><em><small>${C.skillBtn}</small>${ch.skill}</em></span></button>`; }).join('')}</div></div>`;
+      <div class="cards">${CODES.map((c, i) => { const ch = D.chars[c]; return `<button class="card${i ? '' : ' big'}" type="button" data-c="${c}" data-r data-tilt style="--c:${ch.color};--dl:${(i % 4) * 70}ms;--rot:${[-1.4, 1.1, -.7, 1.6, -1.1, .8, -1.7, 1.3, .5][i % 9]}deg;--ty:${[0, 16, -8, 12, -12, 20, 4][i % 7]}px" aria-label="${ch.name}"><img loading="lazy" src="${IMG}card/${c}.webp" alt="${ch.name} · ${ch.role}" width="960" height="662"><span class="card-meta"><b>${pad2(i + 1)}</b><em><small>${C.skillBtn}</small>${ch.skill}<i lang="zh-Hant">${ch.han}</i></em></span></button>`; }).join('')}</div></div>`;
     const sec = $('#cast');
     $('.tabs', sec).addEventListener('click', e => {
       const b = e.target.closest('button'); if (!b) return;
       $$('.tabs button', sec).forEach(x => x.classList.toggle('on', x === b));
-      const set = tabs[+b.dataset.g][1];
+      const set = tabs[+b.dataset.g][1]; $('.cards', sec).classList.toggle('flt', +b.dataset.g > 0);
       $$('.card', sec).forEach(cd => { cd.classList.toggle('hide', !set.includes(cd.dataset.c)); cd.classList.add('in'); });
       Sound.play('whoosh');
     });
@@ -259,11 +254,12 @@
   /* ── 03 절초 ── */
   const Skill = (() => {
     const DUR = 5200; let i = -1, busy = false, timer = null, live = false, hover = false, sk, a, b, sl, nameEl;
-    const letters = s => [...s].map((ch, k) => `<span style="--i:${k}">${ch}</span>`).join('');
+    const letters = s => [...s].map((ch, k) => ch === ' ' ? '<span class="sp"></span>' : `<span style="--i:${k}">${ch}</span>`).join('');
+    const nameHtml = ch => `<b class="sk-ko">${letters(ch.skill)}</b><i class="sk-han" lang="zh-Hant">${letters(ch.han)}</i>`;
     function build() {
       const S = D.skill;
       $('#skill').innerHTML = `<div class="sk" style="--dur:${DUR}ms"><div class="sk-imgs"><img class="sk-a" alt=""><img class="sk-b" alt=""></div><div class="sk-shade"></div><div class="sk-slash"></div>
-        <div class="wrap sk-in">${hd('03', S)}<div class="sk-name" aria-hidden="true"></div>
+        <div class="wrap sk-in">${hd(S)}<div class="sk-name" aria-hidden="true"></div>
           <div class="sk-low"><div class="sk-info"><div class="sk-who"><span class="sk-no"></span><b></b><span class="sk-role"></span></div><button class="btn btn-line sk-open" type="button">${S.open}<span class="ar"></span></button></div>
           <div class="sk-bar"><button class="sk-arrow" type="button" data-d="-1" aria-label="${S.prev}"></button><div class="sk-thumbs">${CODES.map((c, k) => `<button type="button" data-i="${k}" style="--c:${D.chars[c].color}" aria-label="${D.chars[c].name} ${D.chars[c].skill}"><img loading="lazy" src="${face(c)}" alt=""></button>`).join('')}</div><button class="sk-arrow nx" type="button" data-d="1" aria-label="${S.next}"></button></div></div>
         </div></div>`;
@@ -285,7 +281,7 @@
         sk.style.setProperty('--c', ch.color);
         $('.sk-no', sk).textContent = `${pad2(n + 1)} / ${CODES.length}`; $('.sk-who b', sk).textContent = ch.name; $('.sk-role', sk).textContent = ch.role;
         $$('.sk-thumbs button', sk).forEach((t, k) => { t.classList.toggle('on', k === n); if (k === n && t.scrollIntoView && user) t.parentNode.scrollTo({ left: t.offsetLeft - t.parentNode.clientWidth / 2 + 27, behavior: 'smooth' }); });
-        nameEl.classList.remove('go'); nameEl.innerHTML = letters(ch.skill); void nameEl.offsetWidth; nameEl.classList.add('go');
+        nameEl.classList.remove('go'); nameEl.style.setProperty('--n', [...ch.skill].length); nameEl.innerHTML = nameHtml(ch); void nameEl.offsetWidth; nameEl.classList.add('go');
         const done = () => { a.style.transition = 'none'; sk.classList.remove('live'); a.src = im.src; void a.offsetWidth; a.style.transition = ''; sk.classList.add('live'); b.classList.remove('go'); busy = false; sched(); };
         if (first || RM) { done(); return; }
         b.src = im.src; b.classList.remove('go'); sl.classList.remove('go'); void b.offsetWidth; b.classList.add('go'); sl.classList.add('go');
@@ -298,7 +294,7 @@
     function full(c, ev) {
       const ch = D.chars[c], f = $('#skillfx');
       f.style.setProperty('--cx', (ev ? ev.clientX : innerWidth / 2) + 'px'); f.style.setProperty('--cy', (ev ? ev.clientY : innerHeight / 2) + 'px'); f.style.setProperty('--c', ch.color);
-      f.innerHTML = `<img src="${IMG}skill/${c}.webp" alt="${ch.name} ${ch.skill}"><div class="sk-name go">${letters(ch.skill)}</div><div class="sfx-who"><span>${D.cast.skillClose}</span><b>${ch.name}</b></div>`;
+      f.innerHTML = `<img src="${IMG}skill/${c}.webp" alt="${ch.name} ${ch.skill}"><div class="sk-name go" style="--n:${[...ch.skill].length}">${nameHtml(ch)}</div><div class="sfx-who"><span>${D.cast.skillClose}</span><b>${ch.name}</b></div>`;
       f.classList.add('on'); Sound.play('slash'); setTimeout(() => Sound.play('gong'), 350); flash(false);
     }
     return { build, full, sched: () => sk && sched() };
@@ -307,7 +303,7 @@
   /* ── 04 첫 장면 ── */
   function buildScene() {
     const S = D.scene;
-    $('#scene').innerHTML = `${wm(S)}<div class="wrap">${hd('04', S)}<div class="vn" data-r>
+    $('#scene').innerHTML = `${wm(S)}<div class="wrap">${hd(S)}<div class="vn" data-r>
       <div class="vn-screen" tabindex="0" role="button" aria-label="${S.next}">
         <div class="vn-bg"><img alt=""><img alt=""></div><div class="vn-fig"><img alt=""></div><div class="vn-shade"></div>
         <div class="vn-ui"><div class="vn-name hide"><span></span></div><p class="vn-text"></p></div><i class="vn-next"></i>
@@ -376,7 +372,7 @@
   function buildHeart() {
     const Hh = D.heart;
     $('#heart').innerHTML = `${wm(Hh)}<div class="wrap heart-grid">
-      <div class="heart-l">${hd('05', Hh, true)}<div class="heart-p" data-r>${Hh.p.map(p => `<p>${p}</p>`).join('')}</div>
+      <div class="heart-l">${hd(Hh, '', true)}<div class="heart-p" data-r>${Hh.p.map(p => `<p>${p}</p>`).join('')}</div>
         <div class="emo" data-r><h4>${Hh.startLabel}</h4>${Hh.start.map(e => `<div class="emo-row"><span>${e[0]}</span><i><b style="--v:${e[1]}"></b></i><em>${e[1]}%</em></div>`).join('')}</div></div>
       <div class="heart-r" data-r="right"><figure class="face" style="--s:0"><img loading="lazy" src="${IMG}${Hh.faces[0][1]}" alt="${D.chars.A.name}"><figcaption>${Hh.faces[0][0]}</figcaption><span class="lv"></span></figure>
         <div class="stg"><div class="lab">${Hh.stageLabel}<small>${Hh.stageHint}</small></div><div class="stg-track">${Hh.stages.map((s, i) => `<button type="button" data-i="${i}"><small>${i + 1}</small>${s[0]}</button>`).join('')}</div><p class="stg-desc"></p></div>
@@ -409,7 +405,7 @@
     const sea = [[956, 40], [898, 104], [972, 206], [984, 286], [988, 430], [972, 506], [956, 604], [934, 664], [890, 700], [962, 120]].map(p => `M${p[0] - 16} ${p[1]}q8 -7 16 0t16 0`).join('');
     const grid = Array.from({ length: 9 }, (_, i) => `<line x1="${(i + 1) * 100}" y1="0" x2="${(i + 1) * 100}" y2="720"/>`).join('') + Array.from({ length: 6 }, (_, i) => `<line x1="0" y1="${(i + 1) * 103}" x2="1000" y2="${(i + 1) * 103}"/>`).join('');
     const nodes = N.map((n, i) => `<g class="node" data-i="${i}" style="--i:${i}" transform="translate(${n.x} ${n.y})" tabindex="0" role="button" aria-label="${n.name} ${n.note}"><circle class="pulse" r="9"/><circle class="dot" r="7"/><text class="nm" text-anchor="middle" y="${n.below ? 31 : -15}">${n.name}</text><text class="nt" text-anchor="middle" y="${n.below ? 47 : -36}">${n.note}</text></g>`).join('');
-    $('#map').innerHTML = `${wm(M)}<div class="wrap">${hd('06', M)}<div class="map-grid"><div class="map-box" data-r="left"><svg viewBox="0 0 1000 720" role="img" aria-label="${M.h}">
+    $('#map').innerHTML = `${wm(M, 'l')}<div class="wrap">${hd(M, 'r')}<div class="map-grid"><div class="map-box" data-r="left"><svg viewBox="0 0 1000 720" role="img" aria-label="${M.h}">
       <defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#dcb872" stop-opacity=".05"/><stop offset="1" stop-color="#dcb872" stop-opacity=".16"/></linearGradient></defs>
       <g class="grid">${grid}</g><path d="${coast}L0 720L0 0Z" fill="url(#lg)"/><path class="sea" d="${sea}"/>
       <g transform="translate(64 78)"><circle class="cps" r="27"/><circle class="cps" r="20" stroke-dasharray="2 5"/><path class="cps" d="M0 -34L7 0L0 34L-7 0Z" style="fill:#dcb87233"/><text class="cpt" text-anchor="middle" y="-40">北</text></g><path class="land" d="${coast}" style="fill:none" pathLength="1" />
@@ -437,9 +433,10 @@
   /* ── 07 인물 관계 ── */
   function buildTies() {
     const T = D.ties;
-    $('#ties').innerHTML = `${wm(T)}<div class="wrap">${hd('07', T)}<div class="ties">${T.list.map((t, i) => `<article class="tie" data-r style="--dl:${(i % 2) * 90}ms"><span class="tie-no" aria-hidden="true">${pad2(i + 1)}</span>
-      <div class="tie-faces">${t.who.map((c, k) => `<button type="button" data-c="${c}" style="--c:${D.chars[c].color};--i:${k}" aria-label="${D.chars[c].name}"><img loading="lazy" src="${face(c)}" alt=""></button>`).join('')}</div>
-      <h3>${t.who.map(c => D.chars[c].name).join('<i>×</i>')}</h3><p>${t.text}</p></article>`).join('')}</div></div>`;
+    const thread = '<svg class="thread" viewBox="0 0 90 40" aria-hidden="true"><path pathLength="1" d="M0 20C16 0 28 40 45 20S74 0 90 20"/></svg>';
+    $('#ties').innerHTML = `${wm(T, 'c')}<div class="wrap">${hd(T, 'c')}<div class="ties">${T.list.map((t, i) => `<article class="tie${t.who.length > 2 ? ' w3' : ''}" data-r="${i % 2 ? 'right' : 'left'}">
+      <div class="tie-faces">${t.who.map((c, k) => `${k ? thread : ''}<button type="button" data-c="${c}" style="--c:${D.chars[c].color};--i:${k}" aria-label="${D.chars[c].name}"><img loading="lazy" src="${face(c)}" alt=""></button>`).join('')}</div>
+      <div class="tie-t"><h3>${t.who.map(c => D.chars[c].name).join('<i>×</i>')}</h3><p>${t.text}</p></div></article>`).join('')}</div></div>`;
     $('.ties').addEventListener('click', e => { const b = e.target.closest('button'); if (b) Modal.open(b.dataset.c); });
   }
 
@@ -447,7 +444,7 @@
   let plqRows = [];
   function buildPlaces() {
     const P = D.places;
-    $('#places').innerHTML = `${wm(P)}<div class="wrap">${hd('08', P)}</div><div class="plq-rows">${P.rows.map(r => { const it = r.map(k => `<figure class="plq"><img loading="lazy" src="${IMG}place/${k}.webp" alt="${P.names[k]}" title="${P.names[k]}"></figure>`).join(''); return `<div class="plq-row"><div class="plq-track">${it}${it}</div></div>`; }).join('')}</div>`;
+    $('#places').innerHTML = `${wm(P)}<div class="wrap">${hd(P)}</div><div class="plq-rows">${P.rows.map(r => { const it = r.map(k => `<figure class="plq"><img loading="lazy" src="${IMG}place/${k}.webp" alt="${P.names[k]}" title="${P.names[k]}"></figure>`).join(''); return `<div class="plq-row"><div class="plq-track">${it}${it}</div></div>`; }).join('')}</div>`;
     plqRows = $$('.plq-track').map((el, i) => ({ el, x: 0, dir: i % 2 ? 1 : -1, sp: .32 + (i % 3) * .1 }));
     let vis = false, lastY = scrollY, vel = 0;
     new IntersectionObserver(es => { vis = es[0].isIntersecting; }, { rootMargin: '200px' }).observe($('.plq-rows'));
@@ -467,7 +464,7 @@
   /* ── 09 영상 ── */
   function buildPv() {
     const P = D.pv;
-    $('#pv').innerHTML = `${wm(P)}<div class="wrap">${hd('09', P)}<div class="pv-frame" data-r="zoom"><video preload="none" playsinline poster="${P.poster}" src="${P.src}"></video><button class="pv-play" type="button" aria-label="${P.play}"><i></i><span>${P.play}</span></button></div></div>`;
+    $('#pv').innerHTML = `${wm(P, 'c')}<div class="wrap">${hd(P, 'c')}<div class="pv-frame" data-r="zoom"><video preload="none" playsinline poster="${P.poster}" src="${P.src}"></video><button class="pv-play" type="button" aria-label="${P.play}"><i></i><span>${P.play}</span></button></div></div>`;
     const f = $('.pv-frame'), v = $('video', f);
     $('.pv-play', f).addEventListener('click', () => { v.controls = true; v.play().catch(() => { }); });
     v.addEventListener('play', () => { f.classList.add('playing'); Sound.duck(true); });
@@ -479,7 +476,7 @@
   function buildStart() {
     const S = D.start, ring = '天魔神敎 · 初面婚談 · 江湖群雄 · '.repeat(5);
     $('#start').innerHTML = `<div class="moon" aria-hidden="true"></div><div class="moon-ring" aria-hidden="true"><svg viewBox="0 0 1000 1000"><defs><path id="mr" d="M500 500m-470 0a470 470 0 1 1 940 0a470 470 0 1 1-940 0"/></defs><text><textPath href="#mr">${ring}</textPath></text></svg></div>
-      <div class="wrap start-in"><div class="hd-lab" data-r><b>10</b>${S.en}</div><img class="start-logo" data-r="zoom" loading="lazy" src="${IMG}logo.webp" alt="${D.title}" width="1000" height="582">
+      <div class="wrap start-in"><img class="start-logo" data-r="zoom" loading="lazy" src="${IMG}logo.webp" alt="${D.title}" width="1000" height="582">
       <h3 data-r>${S.name}</h3>${S.p.map(p => `<p data-r>${p}</p>`).join('')}<div data-r><a class="btn btn-red" data-crack href="${D.crack}">${S.play}<span class="ar"></span></a></div></div>`;
     const F = D.foot;
     $('#foot').innerHTML = `<div class="wrap"><b>${D.title}</b>${F.by}<br>${F.lines[0]} <a href="${F.gugak}" target="_blank" rel="noopener">${F.gugakLabel}</a><br>${F.lines[1]}</div>`;
@@ -495,7 +492,7 @@
         <div class="m-art"><img src="${IMG}${th[0][1]}" alt="${ch.name}"><span class="m-cap">${th[0][0]}</span></div>
         <div class="m-body"><div class="m-role">${ch.role} · ${ch.base}</div><h3>${ch.name}<small>${ch.info}</small></h3><p class="m-desc">${ch.desc}</p>
           <div class="m-quote"><small>${D.cast.quoteLabel}</small>“${ch.quote}”</div>
-          <button class="btn btn-red m-skill" type="button"><small>${D.cast.skillBtn}</small>${ch.skill}<span class="ar"></span></button>
+          <button class="btn btn-red m-skill" type="button"><small>${D.cast.skillBtn}</small>${ch.skill}<i class="han" lang="zh-Hant">${ch.han}</i><span class="ar"></span></button>
           <div class="m-th-lab">${D.cast.sceneLabel}</div><div class="m-thumbs">${th.map((t, k) => `<button type="button" data-k="${k}"${k ? '' : ' class="on"'}><img loading="lazy" src="${IMG}${t[1]}" alt=""><span>${t[0]}</span></button>`).join('')}</div>
           <div class="m-navs"><button type="button" data-go="${pv}">← ${D.chars[pv].name}</button><button type="button" data-go="${nx}">${D.chars[nx].name} →</button></div></div></div>`;
       m._th = th; m.classList.add('on'); document.documentElement.style.overflow = 'hidden'; Sound.play('whoosh'); Skill.sched();
