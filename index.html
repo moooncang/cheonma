@@ -2,88 +2,48 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <title>천마신교에 납치당했다.</title>
 <meta name="description" content="정통 무협 다인 캐릭터챗 「천마신교에 납치당했다.」 소개 사이트입니다.">
 <meta property="og:type" content="website">
 <meta property="og:title" content="천마신교에 납치당했다.">
 <meta property="og:description" content="농사짓고 살던 유저가 천마의 명으로 납치됐습니다. 소천마에게 약혼자가 생겼다는 소식은 소천마 본인도 오늘 처음 들었습니다.">
 <meta property="og:image" content="assets/img/cover.jpg">
-<meta name="theme-color" content="#efe6d3">
+<meta name="theme-color" content="#080606">
 <link rel="icon" href="assets/img/av/A.webp">
-<link rel="preload" as="font" type="font/woff2" href="assets/font/SongMyung.woff2" crossorigin>
-<link rel="preload" as="image" href="assets/img/title-ink.webp">
-<link rel="stylesheet" href="assets/site.css?v=1">
+<link rel="preload" as="font" type="font/woff2" href="assets/font/NotoSerifKR-Black.woff2" crossorigin>
+<link rel="preload" as="image" href="assets/video/hero-poster.jpg">
+<link rel="stylesheet" href="assets/site.css?v=3">
 </head>
 <body class="locked">
-
-<canvas id="spine" aria-hidden="true"></canvas>
-
-<header id="top">
-  <a class="top-name" href="#gate"></a>
-  <nav class="top-nav"></nav>
-  <button class="top-sound" type="button"></button>
-</header>
+<div id="bar"></div>
+<header id="top"></header>
+<div id="gate"></div>
 
 <main>
-  <section id="gate" class="gate">
-    <canvas id="blot" aria-hidden="true"></canvas>
-    <div class="gate-hint"><i></i><span></span></div>
-    <button class="gate-skip" type="button"></button>
-    <div class="splat-word" aria-hidden="true"></div>
-    <div class="hero">
-      <div class="hero-text">
-        <h1 class="hero-title">
-          <span class="tl tl1"><img src="assets/img/title-ink.webp" alt="천마신교에 납치당했다." width="1400" height="693"></span>
-          <span class="tl tl2" aria-hidden="true"><img src="assets/img/title-ink.webp" alt="" width="1400" height="693"></span>
-          <b class="seal" aria-hidden="true"><i>천</i><i>마</i></b>
-        </h1>
-        <p class="hero-tag"></p>
-        <p class="hero-lead"></p>
-        <div class="hero-btns"></div>
-      </div>
-      <figure class="scroll-art">
-        <span class="rod rod-top"></span>
-        <div class="scroll-paper"><div class="sp-in"><img alt="" decoding="async"><figcaption></figcaption></div></div>
-        <span class="rod rod-bot"></span>
-      </figure>
-    </div>
-    <div class="hero-scroll"><span></span><i></i></div>
-  </section>
-
-  <section id="about" class="sec"><div class="wrap"></div></section>
-  <section id="scene" class="sec"><div class="wrap"></div></section>
-  <section id="heart" class="sec"><div class="wrap"></div></section>
-  <section id="map" class="sec"><div class="wrap"></div></section>
-  <section id="cast" class="sec"><div class="wrap"></div></section>
-  <section id="ties" class="sec"><div class="wrap"></div></section>
-  <section id="places" class="sec"><div class="wrap"></div></section>
-  <section id="pv" class="sec"><div class="wrap"></div></section>
-  <section id="start" class="sec"><div class="wrap"></div></section>
+  <section id="hero"></section>
+  <section id="about" class="sec"></section>
+  <section id="cast" class="sec"></section>
+  <section id="skill" class="sec"></section>
+  <section id="scene" class="sec"></section>
+  <section id="heart" class="sec"></section>
+  <section id="map" class="sec"></section>
+  <section id="ties" class="sec"></section>
+  <section id="places" class="sec"></section>
+  <section id="pv" class="sec"></section>
+  <section id="start" class="sec"></section>
 </main>
-
 <footer id="foot"></footer>
 
-<div id="tip" aria-hidden="true">
-  <svg viewBox="0 0 60 190" width="60" height="190">
-    <defs>
-      <linearGradient id="bh" x1="0" x2="1"><stop offset="0" stop-color="#6b4526"/><stop offset=".5" stop-color="#a06a3a"/><stop offset="1" stop-color="#4f311a"/></linearGradient>
-      <linearGradient id="bb" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d9c8a0"/><stop offset=".38" stop-color="#6d6050"/><stop offset=".62" stop-color="#17130f"/></linearGradient>
-    </defs>
-    <path d="M26 4h8l2 104h-12z" fill="url(#bh)"/>
-    <rect x="22" y="104" width="16" height="14" rx="2" fill="#2a1a12"/>
-    <rect x="22" y="108" width="16" height="3" fill="#b3261e"/>
-    <path d="M21 118h18c4 18 4 34-2 52-2 7-5 13-7 18-2-5-5-11-7-18-6-18-6-34-2-52z" fill="url(#bb)"/>
-  </svg>
-</div>
-
+<div id="snd"></div>
 <canvas id="fx" aria-hidden="true"></canvas>
-
-<div id="modal" hidden></div>
-<div id="skillfx" hidden></div>
+<div id="flash" aria-hidden="true"></div>
+<div id="cur" aria-hidden="true"></div>
+<div id="modal"></div>
+<div id="skillfx"></div>
 <div id="toast" role="status"></div>
 
-<script src="assets/data.js?v=1"></script>
-<script src="assets/site.js?v=1"></script>
+<script src="assets/data.js?v=3"></script>
+<script src="assets/site.js?v=3"></script>
 </body>
 </html>

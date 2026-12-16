@@ -1,661 +1,583 @@
-/* 천마신교에 납치당했다. 소개 사이트 — 움직임. 글은 data.js 에 있습니다. */
-(() => {
-'use strict';
-const D = window.CM;
-const $ = (s, r = document) => r.querySelector(s);
-const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
-const IMG = 'assets/img/';
-const INK = '#17130f';
-const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const fine = matchMedia('(hover: hover) and (pointer: fine)').matches;
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const lerp = (a, b, t) => a + (b - a) * t;
-const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
-const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const hash = (k, s) => { const v = Math.sin(k * 12.9898 + s * 78.233) * 43758.5453; return v - Math.floor(v); };
-function rng(seed) { let s = (seed >>> 0) || 1; return () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296; }
-const store = {
-  get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
-  set(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* 저장 못 해도 그대로 둔다 */ } }
-};
-const body = document.body;
-let opened = false;
+/* 천마신교에 납치당했다. 소개 사이트 2판 — 글과 목록은 data.js, 여기는 움직임만 */
+(function () {
+  'use strict';
+  const D = window.CM;
+  const $ = (s, r) => (r || document).querySelector(s);
+  const $$ = (s, r) => [...(r || document).querySelectorAll(s)];
+  const IMG = 'assets/img/';
+  const RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const FINE = matchMedia('(hover:hover) and (pointer:fine)').matches;
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const CODES = Object.keys(D.chars);
+  const pad2 = n => String(n).padStart(2, '0');
+  const split = s => [...s].map((c, i) => c === ' ' ? ' ' : `<span class="ch" style="--i:${i}">${c}</span>`).join('');
+  const hd = (no, o, noP) => `<div class="hd"><div class="hd-lab"><b>${no}</b><i></i>${o.en}</div><h2>${split(o.h)}</h2>${!noP && typeof o.p === 'string' ? `<p>${o.p}</p>` : ''}</div>`;
+  const wm = o => `<div class="wm" aria-hidden="true">${o.wm}</div>`;
+  const face = c => `${IMG}av/${c}.webp`;
 
-/* ───────── 소리(합성) ───────── */
-const Sound = (() => {
-  let ctx = null, on = store.get('cm-sound') !== '0', armed = false;
-  const ac = () => {
-    if (!ctx) { const A = window.AudioContext || window.webkitAudioContext; if (!A) return null; ctx = new A(); }
-    if (ctx.state === 'suspended') ctx.resume();
-    return ctx;
-  };
-  const noise = (c, dur) => {
-    const b = c.createBuffer(1, Math.ceil(c.sampleRate * dur), c.sampleRate), d = b.getChannelData(0);
-    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-    const s = c.createBufferSource(); s.buffer = b; return s;
-  };
-  const env = (g, t, a, peak, d) => { g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + d); };
-  const tone = (c, t, f0, f1, dur, peak) => {
-    const o = c.createOscillator(), g = c.createGain();
-    o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur);
-    env(g, t, .004, peak, dur); o.connect(g).connect(c.destination); o.start(t); o.stop(t + dur + .05);
-  };
-  const hiss = (c, t, type, f0, f1, dur, peak, q) => {
-    const n = noise(c, dur + .05), f = c.createBiquadFilter(), g = c.createGain();
-    f.type = type; f.Q.value = q || .7; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + dur);
-    env(g, t, .005, peak, dur); n.connect(f).connect(g).connect(c.destination); n.start(t); n.stop(t + dur + .05);
-  };
-  const fx = {
-    splat(c, t) { hiss(c, t, 'lowpass', 2200, 160, .32, .75); tone(c, t, 150, 46, .2, .6); },
-    thud(c, t) { tone(c, t, 96, 32, .42, .85); hiss(c, t, 'lowpass', 500, 90, .12, .4); },
-    tick(c, t) { hiss(c, t, 'bandpass', 2400, 1600, .05, .16, 2); },
-    drip(c, t) { tone(c, t, 720, 360, .07, .1); },
-    swish(c, t) { hiss(c, t, 'bandpass', 420, 3400, .3, .32, 1.4); },
-    paper(c, t) { hiss(c, t, 'highpass', 3200, 2400, .09, .05); }
-  };
-  return {
-    arm() { armed = true; },
-    play(name) { if (!on || !armed) return; try { const c = ac(); if (c) fx[name](c, c.currentTime); } catch (e) { /* 소리가 안 나도 화면은 그대로 */ } },
-    get on() { return on; },
-    toggle() { on = !on; store.set('cm-sound', on ? '1' : '0'); return on; }
-  };
-})();
-
-/* ───────── 먹물 자국 ───────── */
-function makeSplat(x, y, R, seed, o) {
-  const r = rng(seed), lobes = [], spikes = [], drops = [];
-  const n = 9 + Math.floor(r() * 5);
-  for (let i = 0; i < n; i++) lobes.push({ a: (i / n) * Math.PI * 2 + r() * .5, d: R * (.55 + r() * .42), r: R * (.26 + r() * .3) });
-  const sn = 5 + Math.floor(r() * 5);
-  for (let i = 0; i < sn; i++) spikes.push({ a: r() * Math.PI * 2, len: R * (1.35 + r() * 1.3), w: R * (.06 + r() * .1) });
-  for (let i = 0; i < o.drops; i++) {
-    drops.push({ a: r() * Math.PI * 2, dist: R * (1.35 + Math.pow(r(), 1.7) * o.spread), r: Math.max(1.1, R * (.025 + r() * r() * .16)), delay: r() * .28, tail: r() < .28 });
-  }
-  return { x, y, R, lobes, spikes, drops };
-}
-function drawSplat(ctx, s, t) {
-  const e = 1 - Math.pow(1 - clamp(t / .6, 0, 1), 3);
-  if (e <= 0) return;
-  ctx.beginPath();
-  ctx.arc(s.x, s.y, s.R * e, 0, Math.PI * 2);
-  for (const l of s.lobes) {
-    const cx = s.x + Math.cos(l.a) * l.d * e, cy = s.y + Math.sin(l.a) * l.d * e;
-    ctx.moveTo(cx + l.r * e, cy); ctx.arc(cx, cy, l.r * e, 0, Math.PI * 2);
-  }
-  ctx.fill();
-  for (const p of s.spikes) {
-    const c = Math.cos(p.a), n = Math.sin(p.a), b = s.R * .55 * e, L = p.len * e, w = p.w * e;
-    ctx.beginPath();
-    ctx.moveTo(s.x + c * b - n * w, s.y + n * b + c * w);
-    ctx.quadraticCurveTo(s.x + c * L * .7, s.y + n * L * .7, s.x + c * L, s.y + n * L);
-    ctx.quadraticCurveTo(s.x + c * L * .7, s.y + n * L * .7, s.x + c * b + n * w, s.y + n * b - c * w);
-    ctx.fill();
-  }
-  for (const d of s.drops) {
-    const tt = clamp((t - d.delay) / .55, 0, 1);
-    if (tt <= 0) continue;
-    const ee = 1 - Math.pow(1 - tt, 2), c = Math.cos(d.a), n = Math.sin(d.a);
-    const px = s.x + c * d.dist * ee, py = s.y + n * d.dist * ee;
-    ctx.beginPath(); ctx.arc(px, py, d.r * (.55 + .45 * ee), 0, Math.PI * 2); ctx.fill();
-    if (d.tail) {
-      const q = d.dist * ee * .86;
-      ctx.beginPath(); ctx.moveTo(px - n * d.r * .7, py + c * d.r * .7);
-      ctx.lineTo(s.x + c * q, s.y + n * q); ctx.lineTo(px + n * d.r * .7, py - c * d.r * .7); ctx.fill();
-    }
-  }
-}
-function fitCanvas(cv, w, h) {
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
-  const ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  return ctx;
-}
-
-/* ───────── 누른 자리에 튀는 먹물 ───────── */
-const Fx = (() => {
-  const cv = $('#fx'); let ctx, W = 0, H = 0, list = [], raf = 0;
-  const size = () => { W = innerWidth; H = innerHeight; ctx = fitCanvas(cv, W, H); };
-  function frame(now) {
-    ctx.clearRect(0, 0, W, H);
-    list = list.filter(s => now - s.t0 < s.life);
-    for (const s of list) {
-      const t = (now - s.t0) / s.life;
-      ctx.globalAlpha = (1 - smooth(.4, 1, t)) * .9; ctx.fillStyle = s.color;
-      drawSplat(ctx, s.shape, Math.min(1, t * 3));
-    }
-    ctx.globalAlpha = 1;
-    raf = list.length ? requestAnimationFrame(frame) : 0;
-  }
-  function add(x, y, R, color) {
-    if (reduce) return;
-    list.push({ t0: performance.now(), life: 1500, color: color || INK, shape: makeSplat(x, y, R, (Math.random() * 1e9) | 0, { drops: 12, spread: 3.4 }) });
-    if (list.length > 8) list.shift();
-    if (!raf) raf = requestAnimationFrame(frame);
-  }
-  size(); addEventListener('resize', size);
-  return { add };
-})();
-
-/* ───────── 등줄기 붓칠 ───────── */
-const Spine = (() => {
-  const cv = $('#spine'), tip = $('#tip');
-  let ctx, W = 0, H = 0, x0 = 0, y0 = 0, hb = 0, yEnd = 0, G = 40, base = 14, amp = 10, ready = false, headK = 0, marks = [], queued = false, lastY = 0, rot = 16;
-  function measure() {
-    W = innerWidth; H = innerHeight; ctx = fitCanvas(cv, W, H);
-    const gate = $('#gate');
-    hb = gate.offsetTop + gate.offsetHeight;
-    yEnd = $('#foot').offsetTop - 26;
-    G = parseFloat(getComputedStyle($('#about')).paddingLeft) * .5;
-    base = W < 760 ? 8 : 15; amp = W < 760 ? 4 : 11;
-    marks = $$('.sec .hd').map(e => e.getBoundingClientRect().top + scrollY + e.offsetHeight * .42);
-  }
-  function xAt(y) {
-    const sway = Math.sin(y / 190) * amp + Math.sin(y / 71 + 1.7) * amp * .45;
-    if (y <= hb) {
-      const s = clamp((y - y0) / Math.max(1, hb - y0), 0, 1), e = s * s * (3 - 2 * s);
-      return lerp(x0, G, e) + sway * e;
-    }
-    return G + sway;
-  }
-  function wAt(y, head) {
-    let w = base * (.8 + .3 * Math.sin(y / 113 + .6) + .13 * Math.sin(y / 37));
-    const a = y - y0; if (a < 110) w *= lerp(2.1, 1, a / 110);
-    const b = head - y; if (b < 54) w *= lerp(.3, 1, b / 54);
-    return w;
-  }
-  function poly(P, k) {
-    ctx.beginPath();
-    P.forEach((p, i) => { const x = p[0] - p[2] * k / 2; i ? ctx.lineTo(x, p[1]) : ctx.moveTo(x, p[1]); });
-    for (let i = P.length - 1; i >= 0; i--) ctx.lineTo(P[i][0] + P[i][2] * k / 2, P[i][1]);
-    ctx.closePath(); ctx.fill();
-  }
-  function draw() {
-    queued = false;
-    if (!ctx) return;
-    const sy = scrollY;
-    ctx.clearRect(0, 0, W, H);
-    if (!ready) return;
-    const head = lerp(y0, clamp(sy + H * .62, y0, yEnd), headK * smooth(0, H * .3, sy + (y0 > H ? H : 0)));
-    const a = Math.max(y0, sy - 80), b = Math.min(head, sy + H + 80);
-    if (b > a) {
-      const P = [];
-      for (let y = a; ; y += 5) {
-        const yy = Math.min(y, b), x = xAt(yy), dx = (xAt(yy + 3) - xAt(yy - 3)) / 6;
-        P.push([x, yy - sy, wAt(yy, head) * Math.min(3.4, Math.sqrt(1 + dx * dx))]);
-        if (yy >= b) break;
+  /* ── 소리: 효과음은 합성, 음악은 영상의 가야금 곡 ── */
+  const Sound = (() => {
+    let ctx, master, nbuf, bgm, armed = false, sfx = true, mus = true, ducked = false;
+    try { sfx = localStorage.getItem('cm-sfx') !== '0'; mus = localStorage.getItem('cm-mus') !== '0'; } catch (e) { }
+    function ac() {
+      if (!ctx) {
+        const C = window.AudioContext || window.webkitAudioContext; if (!C) return null;
+        ctx = new C(); master = ctx.createGain(); master.gain.value = .5; master.connect(ctx.destination);
       }
-      ctx.fillStyle = 'rgba(23,19,15,.07)'; poly(P, 2);
-      ctx.fillStyle = INK; poly(P, 1);
-      const k0 = Math.floor(a / 210), k1 = Math.floor(b / 210);
-      for (let k = k0; k <= k1; k++) {
-        const yk = k * 210 + hash(k, 1) * 130;
-        if (yk < y0 + 80 || yk > head - 30) continue;
-        const side = hash(k, 2) > .5 ? 1 : -1, r = 1.1 + hash(k, 4) * (base * .24);
-        ctx.beginPath(); ctx.arc(xAt(yk) + side * base * (1 + hash(k, 3) * 2.1), yk - sy, r, 0, Math.PI * 2); ctx.fill();
-      }
-      ctx.fillStyle = '#b3261e';
-      for (const m of marks) {
-        if (m > head - 4 || m < sy - 40 || m > sy + H + 40) continue;
-        const s = base * .98;
-        ctx.save(); ctx.translate(xAt(m), m - sy); ctx.rotate(Math.PI / 4);
-        ctx.fillStyle = '#efe6d3'; ctx.fillRect(-s / 2 - 3, -s / 2 - 3, s + 6, s + 6);
-        ctx.fillStyle = '#b3261e'; ctx.fillRect(-s / 2, -s / 2, s, s); ctx.restore();
-      }
-      if (hb + 80 > sy) {
-        ctx.globalCompositeOperation = 'destination-in';
-        const g = ctx.createLinearGradient(0, hb - 240 - sy, 0, hb + 60 - sy);
-        g.addColorStop(0, 'rgba(0,0,0,.2)'); g.addColorStop(1, 'rgba(0,0,0,1)');
-        ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-        ctx.globalCompositeOperation = 'source-over';
-      }
+      if (ctx.state === 'suspended') ctx.resume();
+      return ctx;
     }
-    const ty = head - sy, v = sy - lastY; lastY = sy;
-    rot = lerp(rot, 16 + clamp(v * .5, -16, 16), .3);
-    tip.style.setProperty('--tx', xAt(head).toFixed(1) + 'px');
-    tip.style.setProperty('--ty', ty.toFixed(1) + 'px');
-    tip.style.setProperty('--rot', rot.toFixed(1) + 'deg');
-    tip.classList.toggle('show', head < yEnd - 4 && ty > -20 && ty < H + 200);
-    if (Math.abs(rot - 16) > .6) request();
-  }
-  function request() { if (!queued) { queued = true; requestAnimationFrame(draw); } }
-  function start(px, py, instant) {
-    measure(); x0 = px; y0 = py; ready = true;
-    tip.classList.remove('hover', 'slam');
-    if (instant || reduce) { headK = 1; draw(); return; }
-    const t0 = performance.now();
-    (function grow(now) { headK = smooth(0, 1, (now - t0) / 1300); draw(); if (headK < 1) requestAnimationFrame(grow); })(t0);
-  }
-  addEventListener('scroll', request, { passive: true });
-  addEventListener('resize', () => { measure(); request(); });
-  if (window.ResizeObserver) new ResizeObserver(() => { if (ready) { measure(); request(); } }).observe($('main'));
-  return { start, request };
-})();
-
-/* ───────── 글 넣기 ───────── */
-const STROKE = '<svg viewBox="0 0 400 20" preserveAspectRatio="none" aria-hidden="true"><path d="M3 11C40 3 120 15 210 8s150-4 187 2c-40 6-110 9-190 8S50 19 3 11z"/></svg>';
-const head = t => `<header class="hd" data-r><h2>${esc(t)}</h2>${STROKE}</header>`;
-const leads = (arr, d0 = .1) => [].concat(arr).map((p, i) => `<p class="lead" data-r style="--d:${(d0 + i * .1).toFixed(2)}s">${esc(p)}</p>`).join('');
-const C = D.chars, ORDER = Object.keys(C);
-const crackLink = (cls, label) => `<a class="btn ${cls}" data-crack href="${esc(D.crack)}"${D.crack !== '#' ? ' target="_blank" rel="noopener"' : ''}>${esc(label)}</a>`;
-
-function buildTop() {
-  $('.top-name').textContent = D.title;
-  $('.top-nav').innerHTML = D.nav.map(([id, t]) => `<a href="#${id}">${esc(t)}</a>`).join('');
-  const b = $('.top-sound'), paint = () => { b.textContent = Sound.on ? D.sound.on : D.sound.off; b.setAttribute('aria-pressed', Sound.on); };
-  b.addEventListener('click', () => { Sound.toggle(); paint(); Sound.play('tick'); });
-  paint();
-}
-function buildHero() {
-  const h = D.hero;
-  $('.gate-hint span').textContent = h.hint;
-  $('.gate-skip').textContent = h.skip;
-  $('.splat-word').textContent = h.splat;
-  $('.hero-tag').textContent = h.tag;
-  $('.hero-lead').innerHTML = h.lead.map(l => `<span>${esc(l)}</span>`).join('');
-  $('.hero-btns').innerHTML = crackLink('btn-red', h.play) + `<a class="btn btn-line" href="#pv">${esc(h.pv)}</a>`;
-  $('.hero-scroll span').textContent = h.scroll;
-  const im = $('.scroll-art img'); im.src = IMG + h.art; im.alt = h.artName;
-  const pt = document.createElement('div'); pt.className = 'petals'; pt.setAttribute('aria-hidden', 'true');
-  pt.innerHTML = Array.from({ length: 14 }, (_, i) => `<i style="--x:${(hash(i, 1) * 100).toFixed(1)}%;--s:${(.6 + hash(i, 2) * .9).toFixed(2)};--t:${(10 + hash(i, 3) * 10).toFixed(1)}s;--dl:${(-hash(i, 4) * 20).toFixed(1)}s;--dx:${((hash(i, 5) - .5) * 30).toFixed(0)}vw"></i>`).join('');
-  $('#gate').insertBefore(pt, $('.hero'));
-  $('.scroll-art figcaption').textContent = h.artName;
-}
-function buildAbout() {
-  const a = D.about;
-  $('#about .wrap').innerHTML = head(a.h) + `<div class="about-grid"><div>${leads(a.p)}</div><figure class="cover" data-r style="--d:.2s"><img class="inkin" src="${IMG}cover.jpg" alt="${esc(a.coverAlt)}" loading="lazy" width="720" height="1080"></figure></div>` + '<div class="facts">' +
-    a.facts.map((f, i) => `<div class="fact" data-r style="--d:${(.1 + i * .1).toFixed(2)}s"><b><em data-count="${f.n}">0</em><small>${esc(f.u)}</small></b><span>${esc(f.l)}</span></div>`).join('') + '</div>';
-}
-
-/* ───────── 첫 장면 ───────── */
-function buildScene() {
-  const S = D.scene;
-  $('#scene .wrap').innerHTML = head(S.h) + leads(S.p) + `
-  <div class="stage" data-r tabindex="0" role="button" aria-label="${esc(S.next)}">
-    <div class="stage-plaque"><img src="${IMG + S.place}" alt="${esc(S.placeName)}" width="900" height="180"></div>
-    <div class="stage-pic"></div>
-    <div class="stage-box"><span class="stage-who"></span><p class="stage-line" aria-live="polite"></p><span class="stage-count"></span><span class="stage-next">${esc(S.next)}</span></div>
-    <div class="stage-choices"></div>
-    <div class="status"></div>
-    <div class="stage-foot"><span>${esc(S.after)}</span><div><button class="btn btn-line" type="button" data-again>${esc(S.again)}</button>${crackLink('btn-red', D.hero.play)}</div></div>
-  </div>`;
-  const st = $('.stage'), pic = $('.stage-pic'), who = $('.stage-who'), line = $('.stage-line'), cnt = $('.stage-count'), ch = $('.stage-choices'), stat = $('.status');
-  let queue = [], i = -1, typing = 0, phase = 'play', curPic = '', full = '', timer = 0;
-  function setPic(src, o) {
-    if (!src || src === curPic) return;
-    curPic = src;
-    const old = $$('img,.stage-open', pic), im = new Image();
-    im.alt = ''; im.src = IMG + src; if (o && o.slam) im.className = 'slam';
-    pic.appendChild(im);
-    requestAnimationFrame(() => requestAnimationFrame(() => im.classList.add('on')));
-    old.forEach(e => { e.classList.remove('on'); e.classList.add('off'); setTimeout(() => e.remove(), 650); });
-  }
-  function show(step) {
-    who.textContent = step.who || '';
-    line.className = 'stage-line' + (step.t === 'n' ? ' nar' : '');
-    if (step.pic) setPic(step.pic, step);
-    if (step.slam) Sound.play('swish');
-    if (step.thud) { st.classList.remove('thud'); void st.offsetWidth; st.classList.add('thud'); Sound.play('thud'); }
-    clearInterval(typing); typing = 0;
-    if (step.html) { line.innerHTML = step.html; return; }
-    full = step.text;
-    if (reduce) { line.textContent = full; return; }
-    let n = 0; line.textContent = '';
-    typing = setInterval(() => { n++; line.textContent = full.slice(0, n); if (n >= full.length) { clearInterval(typing); typing = 0; } }, 24);
-  }
-  function advance() {
-    if (phase === 'ask' || phase === 'done') return;
-    if (typing) { clearInterval(typing); typing = 0; line.textContent = full; return; }
-    if (i >= queue.length - 1) return;
-    i++; show(queue[i]); Sound.play('paper');
-    cnt.textContent = phase === 'play' ? `${i + 1} / ${queue.length}` : '';
-    clearTimeout(timer);
-    if (i === queue.length - 1) timer = setTimeout(phase === 'play' ? ask : finish, phase === 'play' ? 700 : 1500);
-  }
-  function ask() {
-    phase = 'ask'; st.classList.add('ask');
-    setTimeout(() => ch.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 80);
-    ch.innerHTML = `<p>${esc(S.pick)}</p>` + S.replies.map((r, k) => `<button class="choice" type="button" data-k="${k}" style="--d:${(.1 + k * .12).toFixed(2)}s">${esc(r.label)}</button>`).join('');
-  }
-  function finish() {
-    phase = 'done'; st.classList.add('done'); cnt.textContent = '';
-    const s = S.status;
-    stat.innerHTML = `<div class="st-top" style="--d:0s"><span>${esc(s.date)}</span><span>⌛${esc(s.turn)}</span></div>
-      <div style="--d:.1s">「${esc(s.place)}」</div><div class="st-div" style="--d:.2s"><i></i></div>
-      <div style="--d:.3s">〔心〕${esc(s.who)} ─ ${esc(s.rel)}</div>` +
-      s.rows.map((r, k) => `<div class="st-row" style="--d:${(.4 + k * .1).toFixed(1)}s"><b>${esc(r[0])}</b>${esc(r[1]).replace(/(\d+%)/g, '<em>$1</em>')}</div>`).join('') +
-      `<div class="st-think" style="--d:.6s">${esc(s.think)}</div><div class="st-div" style="--d:.7s"><i></i></div>
-      <div style="--d:.8s">〔緣〕${esc(s.tie[0])} ─ ${esc(s.tie[1])}</div>`;
-    Sound.play('tick');
-    setTimeout(() => $('.stage-foot', st).scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 80);
-  }
-  function reset() {
-    clearTimeout(timer); clearInterval(typing); typing = 0;
-    phase = 'play'; st.classList.remove('ask', 'done'); queue = S.steps.slice(); i = -1; curPic = '';
-    pic.innerHTML = `<div class="stage-open"><b>${esc(S.open[0])}</b><span>${esc(S.open[1])}</span></div>`;
-    ch.innerHTML = ''; stat.innerHTML = '';
-    advance();
-  }
-  st.addEventListener('click', e => {
-    if (e.target.closest('[data-again]')) { reset(); return; }
-    const b = e.target.closest('.choice');
-    if (b) {
-      const r = S.replies[+b.dataset.k];
-      st.classList.remove('ask'); phase = 'react';
-      queue = [{ t: 'd', who: S.you, html: `${esc(r.text[0])}<span class="act">${esc(r.text[1])}</span>${esc(r.text[2])}` }].concat(r.react);
-      i = -1; advance(); return;
+    function tone(f, d, type, g, f2, at) {
+      const t = ctx.currentTime + (at || 0), o = ctx.createOscillator(), v = ctx.createGain();
+      o.type = type || 'sine'; o.frequency.setValueAtTime(f, t);
+      if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + d);
+      v.gain.setValueAtTime(.0001, t); v.gain.exponentialRampToValueAtTime(g, t + .008); v.gain.exponentialRampToValueAtTime(.0001, t + d);
+      o.connect(v); v.connect(master); o.start(t); o.stop(t + d + .05);
     }
-    if (e.target.closest('a')) return;
-    advance();
-  });
-  st.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target === st) { e.preventDefault(); advance(); } });
-  reset();
-}
+    function noise(d, g, f1, f2, at) {
+      const t = ctx.currentTime + (at || 0);
+      if (!nbuf) { nbuf = ctx.createBuffer(1, ctx.sampleRate * 1.2, ctx.sampleRate); const a = nbuf.getChannelData(0); for (let i = 0; i < a.length; i++) a[i] = Math.random() * 2 - 1; }
+      const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), v = ctx.createGain();
+      s.buffer = nbuf; f.type = 'bandpass'; f.Q.value = .9; f.frequency.setValueAtTime(f1, t);
+      if (f2 && f2 !== f1) f.frequency.exponentialRampToValueAtTime(f2, t + d);
+      v.gain.setValueAtTime(.0001, t); v.gain.exponentialRampToValueAtTime(g, t + d * .2); v.gain.exponentialRampToValueAtTime(.0001, t + d);
+      s.connect(f); f.connect(v); v.connect(master); s.start(t); s.stop(t + d + .05);
+    }
+    const lib = {
+      tick() { tone(2100, .03, 'sine', .03); },
+      tap() { tone(640, .09, 'triangle', .09, 320); noise(.06, .05, 3200); },
+      whoosh() { noise(.55, .22, 280, 2600); },
+      slash() { noise(.26, .3, 5200, 900); tone(3200, .2, 'sine', .04, 700); },
+      gong() { [98, 147.5, 196.4, 294].forEach((f, i) => tone(f, 3.4 - i * .6, 'sine', .26 / (i + 1))); noise(.3, .22, 160); },
+      thud() { tone(120, .4, 'sine', .5, 40); noise(.14, .25, 120); },
+      type() { tone(900 + Math.random() * 500, .02, 'triangle', .018); },
+      pluck() { const f = [293.7, 329.6, 392, 440, 587.3][Math.floor(Math.random() * 5)]; tone(f, 1.1, 'triangle', .15); tone(f * 2, .5, 'sine', .05); },
+      heart() { tone(58, .2, 'sine', .5, 40); tone(52, .24, 'sine', .4, 36, .26); }
+    };
+    function music() {
+      if (!bgm) { bgm = new Audio('assets/audio/bgm.m4a'); bgm.loop = true; bgm.volume = .5; }
+      if (armed && mus && !ducked) bgm.play().catch(() => { }); else bgm.pause();
+    }
+    return {
+      play(n) { if (!armed || !sfx || !ac()) return; try { lib[n](); } catch (e) { } },
+      arm() { if (armed) return; armed = true; if (sfx) ac(); music(); },
+      get(k) { return k === 'sfx' ? sfx : mus; },
+      set(k, v) { if (k === 'sfx') sfx = v; else mus = v; try { localStorage.setItem('cm-' + k, v ? '1' : '0'); } catch (e) { } if (armed) music(); },
+      duck(v) { ducked = v; if (armed) music(); }
+    };
+  })();
 
-/* ───────── 천가연의 마음 ───────── */
-function buildHeart() {
-  const Hh = D.heart;
-  $('#heart .wrap').innerHTML = head(Hh.h) + leads(Hh.p) + `
-  <div class="heart-pic" data-r style="--hum:0"><img class="on" src="${IMG + Hh.faces[0][1]}" alt="${esc(C.A.name)}" loading="lazy"><span class="hp-tag">${esc(Hh.faces[0][0])}</span></div>
-  <div class="heart-grid">
-    <div data-r>
-      <div class="lab">${esc(Hh.stageLabel)}<small>${esc(Hh.stageHint)}</small></div>
-      <div class="stages" style="--p:0">${Hh.stages.map((s, i) => `<button class="stg${i ? '' : ' on'}" type="button" data-i="${i}"><i>${i + 1}</i>${esc(s[0])}</button>`).join('')}</div>
-      <div class="stage-desc"></div>
-    </div>
-    <div data-r style="--d:.15s">
-      <div class="lab">${esc(Hh.faceLabel)}</div>
-      <div class="faces">${Hh.faces.map((f, i) => `<button class="chip${i ? '' : ' on'}" type="button" data-i="${i}">${esc(f[0])}</button>`).join('')}</div>
-      <div class="emo"><div class="lab">${esc(Hh.startLabel)}</div>${Hh.start.map(e => `<div class="emo-row"><span>${esc(e[0])}</span><div class="emo-bar"><i style="--w:${e[1]}%"></i></div><b>${e[1]}%</b></div>`).join('')}</div>
-    </div>
-  </div>`;
-  const pic = $('.heart-pic'), tag = $('.hp-tag'), desc = $('.stage-desc'), stages = $('.stages');
-  const setStage = k => {
-    const p = k / (Hh.stages.length - 1);
-    pic.style.setProperty('--hum', p.toFixed(3)); stages.style.setProperty('--p', p.toFixed(3));
-    $$('.stg', stages).forEach((b, i) => { b.classList.toggle('on', i === k); b.classList.toggle('past', i < k); });
-    desc.innerHTML = `<b>${esc(Hh.stages[k][0])}</b>(${k + 1}/${Hh.stages.length}) ${esc(Hh.stages[k][1])}`;
-  };
-  stages.addEventListener('click', e => { const b = e.target.closest('.stg'); if (!b) return; setStage(+b.dataset.i); Sound.play('tick'); });
-  $('.faces').addEventListener('click', e => {
-    const b = e.target.closest('.chip'); if (!b) return;
-    const f = Hh.faces[+b.dataset.i];
-    $$('.chip').forEach(c => c.classList.toggle('on', c === b));
-    const old = $$('img', pic), im = new Image();
-    im.alt = C.A.name; im.src = IMG + f[1]; pic.insertBefore(im, tag);
-    requestAnimationFrame(() => requestAnimationFrame(() => im.classList.add('on')));
-    old.forEach(o => { o.classList.remove('on'); setTimeout(() => o.remove(), 750); });
-    tag.textContent = f[0]; Sound.play('paper');
-  });
-  setStage(0);
-}
+  /* ── 화면 위 불티와 누를 때 번쩍이는 칼자국 ── */
+  const Fx = (() => {
+    const c = $('#fx'), x = c.getContext('2d');
+    let W = 0, H = 0, dpr = 1, on = false, last = 0;
+    const em = [], sl = [], sp = [];
+    function size() { dpr = Math.min(devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight; c.width = W * dpr; c.height = H * dpr; x.setTransform(dpr, 0, 0, dpr, 0, 0); }
+    function ember(init) { return { x: Math.random() * W, y: init ? Math.random() * H : H + 10, r: .6 + Math.random() * 1.7, vy: .18 + Math.random() * .55, vx: (Math.random() - .5) * .25, a: .2 + Math.random() * .5, ph: Math.random() * 6.3, g: Math.random() < .28 }; }
+    function loop(t) {
+      if (!on) return;
+      requestAnimationFrame(loop);
+      if (document.hidden) return;
+      const dt = Math.min(40, t - last || 16) / 16; last = t;
+      x.clearRect(0, 0, W, H);
+      x.globalCompositeOperation = 'lighter';
+      for (const e of em) {
+        e.y -= e.vy * dt; e.x += (e.vx + Math.sin(t / 900 + e.ph) * .18) * dt;
+        if (e.y < -10) Object.assign(e, ember(false));
+        const a = e.a * (.6 + .4 * Math.sin(t / 300 + e.ph));
+        x.fillStyle = e.g ? `rgba(240,196,120,${a})` : `rgba(255,70,60,${a})`;
+        x.beginPath(); x.arc(e.x, e.y, e.r, 0, 6.3); x.fill();
+        x.fillStyle = e.g ? `rgba(240,196,120,${a * .18})` : `rgba(255,60,50,${a * .18})`;
+        x.beginPath(); x.arc(e.x, e.y, e.r * 3.4, 0, 6.3); x.fill();
+      }
+      for (let i = sl.length - 1; i >= 0; i--) {
+        const s = sl[i]; s.t += .055 * dt; if (s.t >= 1) { sl.splice(i, 1); continue; }
+        const k = Math.min(1, s.t * 3), f = 1 - s.t, L = s.len;
+        const hx = Math.cos(s.a), hy = Math.sin(s.a);
+        const x0 = s.x - hx * L * .5, y0 = s.y - hy * L * .5, x1 = x0 + hx * L * k, y1 = y0 + hy * L * k;
+        const g = x.createLinearGradient(x0, y0, x1, y1);
+        g.addColorStop(0, 'rgba(255,60,50,0)'); g.addColorStop(.5, `rgba(255,235,225,${f})`); g.addColorStop(1, 'rgba(255,60,50,0)');
+        x.strokeStyle = g; x.lineCap = 'round';
+        x.lineWidth = 7 * f; x.globalAlpha = .35; x.beginPath(); x.moveTo(x0, y0); x.lineTo(x1, y1); x.stroke();
+        x.lineWidth = 2.2 * f; x.globalAlpha = 1; x.beginPath(); x.moveTo(x0, y0); x.lineTo(x1, y1); x.stroke();
+      }
+      for (let i = sp.length - 1; i >= 0; i--) {
+        const p = sp[i]; p.l -= .03 * dt; if (p.l <= 0) { sp.splice(i, 1); continue; }
+        p.x += p.vx * dt; p.y += p.vy * dt; p.vy += .22 * dt; p.vx *= .98;
+        x.fillStyle = p.g ? `rgba(245,205,130,${p.l})` : `rgba(255,90,70,${p.l})`;
+        x.beginPath(); x.arc(p.x, p.y, 1.6 * p.l + .4, 0, 6.3); x.fill();
+      }
+      x.globalCompositeOperation = 'source-over';
+    }
+    return {
+      start() {
+        if (on || RM) return; on = true; size(); addEventListener('resize', size);
+        const n = innerWidth < 900 ? 22 : 48; for (let i = 0; i < n; i++) em.push(ember(true));
+        requestAnimationFrame(loop);
+      },
+      slash(px, py, big) {
+        if (!on) return;
+        sl.push({ x: px, y: py, a: -.5 + (Math.random() - .5) * .9, len: big ? 520 : 150 + Math.random() * 90, t: 0 });
+        const n = big ? 26 : 9;
+        for (let i = 0; i < n; i++) { const a = Math.random() * 6.3, v = 1.5 + Math.random() * (big ? 8 : 4.5); sp.push({ x: px, y: py, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 1.5, l: .7 + Math.random() * .5, g: Math.random() < .4 }); }
+      }
+    };
+  })();
 
-/* ───────── 강호 지도 ───────── */
-function buildMap() {
-  const M = D.map;
-  const peak = (x, y, s, o, i) => `<g class="mt" style="--d:${(.3 + i * .07).toFixed(2)}s;--o:${o}"><path transform="translate(${x} ${y}) scale(${s})" fill="url(#mg)" d="M-52 40Q-30 6-18-22q5-10 10 0Q4-4 10 4q8-12 16-30 5-9 10 1Q50 8 66 40z"/></g>`;
-  const peaks = [
-    [290, 668, 1.5, .9], [372, 676, 1.25, .75], [226, 676, 1.1, .65], [330, 620, .95, .5], [420, 640, .8, .45],
-    [122, 590, 1.05, .6], [188, 606, .8, .45], [470, 292, .95, .8], [434, 304, .7, .5], [592, 320, .85, .75],
-    [800, 462, .9, .7], [836, 470, .65, .45], [470, 96, 1.15, .55], [566, 100, 1.3, .65], [640, 108, .9, .4],
-    [214, 330, .9, .45], [160, 300, .7, .35], [338, 210, .8, .35]
-  ].map((p, i) => peak(p[0], p[1], p[2], p[3], i)).join('');
-  const nodes = M.nodes.map((n, i) => `<g class="node" data-i="${i}" transform="translate(${n.x} ${n.y})" style="--d:${(1 + i * .11).toFixed(2)}s" tabindex="0" role="button" aria-label="${esc(n.name)}">
-      <circle class="halo" r="34"/><circle class="ring" r="15"/><circle r="30" fill="transparent"/>
-      <rect class="dot" x="-8" y="-8" width="16" height="16" rx="2"/>
-      <text y="${n.below ? 42 : -22}">${esc(n.name)}</text></g>`).join('');
-  $('#map .wrap').innerHTML = head(M.h) + leads(M.p) + `
-  <div class="map-grid">
-    <div class="map-box" data-r>
-      <svg viewBox="0 0 1000 720" role="group" aria-label="${esc(M.h)}">
-        <defs>
-          <linearGradient id="mg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#17130f"/><stop offset=".55" stop-color="#17130f" stop-opacity=".45"/><stop offset="1" stop-color="#17130f" stop-opacity="0"/></linearGradient>
-          <linearGradient id="sg" x1="0" x2="1"><stop offset="0" stop-color="#5f8fa8" stop-opacity="0"/><stop offset="1" stop-color="#5f8fa8" stop-opacity=".3"/></linearGradient>
-        </defs>
-        <path class="sea" fill="url(#sg)" d="M1000 90C960 170 992 280 968 372s-28 152-70 232-78 96-130 116h232z"/>
-        ${M.regions.map(r => `<text class="rg" x="${r[1]}" y="${r[2]}" text-anchor="middle">${esc(r[0])}</text>`).join('')}
-        ${peaks}
-        <path class="river" pathLength="1" stroke-width="5" opacity=".3" style="--d:.5s" d="M300 252c56-48 116-104 196-86s66 88 144 74 122-28 192-52 100-30 140-38"/>
-        <path class="river" pathLength="1" stroke-width="9" opacity=".5" style="--d:.2s" d="M96 468c82-34 132-2 204-16s130-56 186-52 104 26 164 12 130-34 180-12 100-14 142-10"/>
-        ${nodes}
-      </svg>
-    </div>
-    <aside class="map-panel" data-r style="--d:.2s" aria-live="polite"></aside>
-  </div>`;
-  const panel = $('.map-panel'), els = $$('.node');
-  function pick(i, quiet) {
-    const n = M.nodes[i];
-    els.forEach((e, k) => e.classList.toggle('on', k === i));
-    panel.innerHTML = `<img class="mp-plaque" src="${IMG + n.place}" alt="" width="900" height="180"><h3>${esc(n.name)}<small>${esc(n.note)}</small></h3><div class="mp-who">` +
-      n.who.map(c => `<button class="mp-row" type="button" data-c="${c}"><img src="${IMG}av/${c}.webp" alt="" width="64" height="64"><span><b>${esc(C[c].name)}</b>${esc(C[c].role)}<em>${esc(M.open)} ›</em></span></button>`).join('') + '</div>';
-    if (!quiet) { panel.classList.remove('swap'); void panel.offsetWidth; panel.classList.add('swap'); Sound.play('tick'); }
+  function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), 2400); }
+  function flash(shake) {
+    const f = $('#flash'); f.classList.remove('go'); void f.offsetWidth; f.classList.add('go');
+    if (shake && !RM) { document.body.classList.remove('shake'); void document.body.offsetWidth; document.body.classList.add('shake'); setTimeout(() => document.body.classList.remove('shake'), 600); }
   }
-  $('.map-box svg').addEventListener('click', e => { const g = e.target.closest('.node'); if (g) pick(+g.dataset.i); });
-  $('.map-box svg').addEventListener('keydown', e => { const g = e.target.closest('.node'); if (g && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); pick(+g.dataset.i); } });
-  panel.addEventListener('click', e => { const b = e.target.closest('.mp-row'); if (b) Modal.open(b.dataset.c); });
-  pick(0, true);
-}
 
-/* ───────── 등장인물 ───────── */
-function buildCast() {
-  const K = D.cast;
-  $('#cast .wrap').innerHTML = head(K.h) + leads(K.p) + K.groups.map(g => `
-    <h3 class="cast-group" data-r>${esc(g[0])}<small>${g[1].length}${esc(K.count)}</small></h3>
-    <div class="cast-grid">${g[1].map((c, i) => `<div class="card-wrap" data-r style="--d:${(i % 4 * .09).toFixed(2)}s;--tilt:${i % 2 ? 2 : -2}deg"><button class="card" type="button" data-c="${c}" style="--c:${C[c].color}"><img src="${IMG}card/${c}.webp" alt="${esc(C[c].name)} · ${esc(C[c].role)}" loading="lazy" width="960" height="662"></button></div>`).join('')}</div>`).join('');
-  const sec = $('#cast');
-  sec.addEventListener('click', e => { const b = e.target.closest('.card'); if (b) Modal.open(b.dataset.c); });
-  if (fine && !reduce) {
-    sec.addEventListener('pointermove', e => {
-      const b = e.target.closest('.card'); if (!b) return;
-      const r = b.getBoundingClientRect(), px = (e.clientX - r.left) / r.width, py = (e.clientY - r.top) / r.height;
-      b.style.setProperty('--ry', ((px - .5) * 14).toFixed(2) + 'deg'); b.style.setProperty('--rx', ((.5 - py) * 12).toFixed(2) + 'deg');
-      b.style.setProperty('--gx', (px * 100).toFixed(0) + '%'); b.style.setProperty('--gy', (py * 100).toFixed(0) + '%');
+  /* ── 위쪽 줄 · 소리 단추 ── */
+  function buildTop() {
+    $('#top').innerHTML = `<a class="top-name" href="#hero"><i></i>${D.title}</a>
+      <nav class="top-nav">${D.nav.map(n => `<a href="#${n[0]}">${n[1]}</a>`).join('')}</nav>
+      <button class="top-menu" type="button" aria-label="${D.menu}"><i></i><i></i></button>
+      <a class="top-cta" data-crack href="${D.crack}">${D.hero.play}</a>`;
+    $('.top-menu').addEventListener('click', () => document.body.classList.toggle('menu'));
+    $('.top-nav').addEventListener('click', e => { if (e.target.closest('a')) document.body.classList.remove('menu'); });
+    const s = $('#snd');
+    s.innerHTML = ['sfx', 'music'].map(k => `<button type="button" data-k="${k}"><span class="eq"><i></i><i></i><i></i></span><span></span></button>`).join('');
+    const paint = () => $$('button', s).forEach(b => { const k = b.dataset.k, v = Sound.get(k === 'sfx' ? 'sfx' : 'mus'); b.classList.toggle('on', v); b.lastChild.textContent = `${D.sound[k]} ${v ? D.sound.on : D.sound.off}`; b.setAttribute('aria-pressed', v); });
+    s.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const k = b.dataset.k === 'sfx' ? 'sfx' : 'mus'; Sound.set(k, !Sound.get(k)); paint(); });
+    paint();
+  }
+
+  /* ── 메인 ── */
+  function buildHero() {
+    const H = D.hero;
+    const chip = c => { const ch = D.chars[c]; return `<button class="rchip" type="button" data-c="${c}" style="--c:${ch.color}"><img src="${face(c)}" alt="" width="46" height="46"><span><b>${ch.name}</b><span>${ch.role}</span></span></button>`; };
+    const chips = CODES.map(chip).join('');
+    $('#hero').innerHTML = `
+      <video class="hv" muted playsinline loop preload="auto" poster="assets/video/hero-poster.jpg"><source src="assets/video/hero.mp4" type="video/mp4"></video>
+      <div class="hero-shade"></div>
+      <div class="hero-wm" aria-hidden="true">天魔神敎</div>
+      <div class="hero-in">
+        <p class="hero-tag"><i></i>${H.tag}</p>
+        <h1 class="hero-title"><img src="${IMG}title.webp" alt="${D.title}" width="1431" height="782"></h1>
+        <p class="hero-lead">${H.lead.map(s => `<span>${s}</span>`).join('')}</p>
+        <div class="hero-btns"><a class="btn btn-red" data-crack href="${D.crack}">${H.play}<span class="ar"></span></a><a class="btn btn-line" href="#pv">${H.pv}</a></div>
+      </div>
+      <div class="hero-cap"><b>${H.cap[0]}</b><span>${H.cap[1]}</span></div>
+      <a class="hero-scroll" href="#about">${H.scroll}<i></i></a>
+      <div class="roster"><div class="roster-lab">${H.roster}</div><div class="roster-view"><div class="roster-track">${chips}${chips}</div></div></div>`;
+    $('.roster').addEventListener('click', e => { const b = e.target.closest('.rchip'); if (b) Modal.open(b.dataset.c); });
+  }
+
+  /* ── 입장: 눈을 뜨면 소교주가 서 있다 ── */
+  const Gate = (() => {
+    const g = $('#gate'); let opened = false, tm = [];
+    function build() {
+      const H = D.hero;
+      g.classList.add('idle');
+      g.innerHTML = `<div class="gate-in"><div class="gate-mark" aria-hidden="true">天魔神敎</div><div class="gate-lines">${H.gate.map(() => '<p></p>').join('')}</div><div class="gate-eye"><i></i><span>${H.hint}</span></div></div><button class="gate-skip" type="button">${H.skip}</button>`;
+      const ps = $$('.gate-lines p', g);
+      if (RM) { ps.forEach((p, i) => p.textContent = H.gate[i]); g.classList.add('ready'); }
+      else {
+        let li = 0, n = 0;
+        const step = () => {
+          if (opened) return;
+          const full = H.gate[li]; n++;
+          ps[li].innerHTML = full.slice(0, n) + '<i class="cr"></i>';
+          if (n >= full.length) { ps[li].textContent = full; li++; n = 0; if (li >= H.gate.length) { g.classList.add('ready'); return; } tm.push(setTimeout(step, 520)); }
+          else tm.push(setTimeout(step, 58));
+        };
+        tm.push(setTimeout(step, 700));
+        tm.push(setTimeout(() => g.classList.add('ready'), 2600));
+      }
+      g.addEventListener('click', e => open(!!e.target.closest('.gate-skip'), e));
+      addEventListener('keydown', e => { if (!opened && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); open(false); } });
+    }
+    function open(instant) {
+      if (opened) return; opened = true; tm.forEach(clearTimeout);
+      Sound.arm();
+      const v = $('.hv'); if (v) v.play().catch(() => { });
+      const b = document.body;
+      if (instant || RM) { g.classList.add('gone'); b.classList.remove('locked'); b.classList.add('open', 'noanim'); start(); return; }
+      Sound.play('heart');
+      g.classList.remove('idle'); void g.offsetWidth; g.classList.add('blink'); b.classList.add('waking');
+      setTimeout(() => Sound.play('whoosh'), 1250);
+      setTimeout(() => b.classList.add('open'), 900);
+      setTimeout(() => { flash(true); Sound.play('gong'); Fx.slash(innerWidth * .3, innerHeight * .55, true); }, 2560);
+      setTimeout(() => { g.classList.add('gone'); b.classList.remove('locked'); }, 2800);
+      setTimeout(() => b.classList.remove('waking'), 3400);
+      start();
+    }
+    return { build, open, get opened() { return opened; } };
+  })();
+
+  /* ── 01 작품 소개 ── */
+  function buildAbout() {
+    const A = D.about;
+    const rows = [0, 1, 2].map(r => { const im = A.mosaic.slice(r * 4, r * 4 + 4).map(n => `<img loading="lazy" src="${IMG}scene/${n}.webp" alt="">`).join(''); return `<div class="mrow">${im}${im}</div>`; }).join('');
+    $('#about').innerHTML = `<div class="story"><div class="story-pin">
+        <div class="story-bgs">${A.beats.map((b, i) => b[3] ? `<i${i ? '' : ' class="on"'} style="background-image:url(${IMG}${b[3]})"></i>` : `<div class="story-mosaic">${rows}</div>`).join('')}</div>
+        <div class="story-shade"></div>
+        <div class="story-wms" aria-hidden="true">${A.beats.map((b, i) => `<b${i ? '' : ' class="on"'}>${b[2]}</b>`).join('')}</div>
+        <div class="wrap story-in">${hd('01', A, true)}
+          <div class="beats">${A.beats.map((b, i) => `<article class="beat${i ? '' : ' on'}"><span class="beat-no">${b[0]}</span><h3>${b[1]}</h3><p>${A.p[i]}</p></article>`).join('')}</div>
+          <div class="story-prog">${A.beats.map(() => '<i></i>').join('')}</div>
+        </div></div></div>
+      <div class="wrap facts"><figure class="cover" data-r="left" data-tilt><img loading="lazy" src="${IMG}cover.jpg" alt="${A.coverAlt}" width="720" height="1080"></figure>
+        <div class="fact-grid" data-r>${A.facts.map(f => `<div class="fact"><em data-count="${f.n}">0</em><i>${f.u}</i><span>${f.l}</span></div>`).join('')}</div></div>`;
+  }
+  let storyIdx = -1;
+  function story() {
+    const s = $('.story'); if (!s) return;
+    const r = s.getBoundingClientRect(), tot = s.offsetHeight - innerHeight;
+    if (r.bottom < 0 || r.top > innerHeight) return;
+    const p = clamp(-r.top / tot, 0, 1), n = D.about.beats.length, idx = Math.min(n - 1, Math.floor(p * n));
+    $$('.story-prog i', s).forEach((e, i) => e.style.setProperty('--p', clamp(p * n - i, 0, 1)));
+    if (idx === storyIdx) return;
+    if (storyIdx >= 0 && Gate.opened) Sound.play('pluck');
+    storyIdx = idx;
+    $$('.story-bgs>*', s).forEach((e, i) => e.classList.toggle('on', i === idx));
+    $$('.story-wms b', s).forEach((e, i) => e.classList.toggle('on', i === idx));
+    $$('.beat', s).forEach((e, i) => { e.classList.toggle('on', i === idx); e.classList.toggle('past', i < idx); });
+  }
+
+  /* ── 02 등장인물 ── */
+  function buildCast() {
+    const C = D.cast;
+    const tabs = [[C.all, CODES]].concat(C.groups);
+    $('#cast').innerHTML = `${wm(C)}<div class="wrap">${hd('02', C)}
+      <div class="tabs" data-r>${tabs.map((t, i) => `<button type="button" data-g="${i}"${i ? '' : ' class="on"'}>${t[0]}<i>${t[1].length}</i></button>`).join('')}</div>
+      <div class="cards">${CODES.map((c, i) => { const ch = D.chars[c]; return `<button class="card" type="button" data-c="${c}" data-r data-tilt style="--c:${ch.color};--dl:${(i % 4) * 70}ms" aria-label="${ch.name}"><img loading="lazy" src="${IMG}card/${c}.webp" alt="${ch.name} · ${ch.role}" width="960" height="662"><span class="card-meta"><b>${pad2(i + 1)}</b><em><small>${C.skillBtn}</small>${ch.skill}</em></span></button>`; }).join('')}</div></div>`;
+    const sec = $('#cast');
+    $('.tabs', sec).addEventListener('click', e => {
+      const b = e.target.closest('button'); if (!b) return;
+      $$('.tabs button', sec).forEach(x => x.classList.toggle('on', x === b));
+      const set = tabs[+b.dataset.g][1];
+      $$('.card', sec).forEach(cd => { cd.classList.toggle('hide', !set.includes(cd.dataset.c)); cd.classList.add('in'); });
+      Sound.play('whoosh');
     });
-    sec.addEventListener('pointerout', e => { const b = e.target.closest('.card'); if (b && !b.contains(e.relatedTarget)) { b.style.setProperty('--rx', '0deg'); b.style.setProperty('--ry', '0deg'); } });
+    $('.cards', sec).addEventListener('click', e => { const b = e.target.closest('.card'); if (b) Modal.open(b.dataset.c); });
   }
-}
 
-const Modal = (() => {
-  const m = $('#modal'), K = D.cast; let cur = '';
-  function fill(code) {
-    cur = code;
-    const c = C[code], i = ORDER.indexOf(code), prev = ORDER[(i + ORDER.length - 1) % ORDER.length], next = ORDER[(i + 1) % ORDER.length];
-    const thumbs = [[K.artLabel, `art/${code}.webp`]].concat([23, 25, 27].map((n, k) => [c.scenes[k], `scene/${code}_${n}.webp`]));
-    m.innerHTML = `<div class="m-panel" style="--c:${c.color}" role="dialog" aria-modal="true" aria-label="${esc(c.name)}">
-      <button class="m-close" type="button" aria-label="${esc(K.close)}">×</button>
-      <div class="m-art"><img class="inkin in" src="${IMG}art/${code}.webp" alt="${esc(c.name)}"><i class="m-bar"></i><span class="m-cap">${esc(K.artLabel)}</span></div>
-      <div class="m-info">
-        <div class="m-role" style="--d:.08s">${esc(c.role)} · ${esc(c.base)}</div>
-        <h3 class="m-name" style="--d:.14s">${esc(c.name)}<small>${esc(c.info)}</small></h3>
-        <p class="m-desc" style="--d:.2s">${esc(c.desc)}</p>
-        <div class="m-quote" style="--d:.26s"><small>${esc(K.quoteLabel)}</small>“${esc(c.quote)}”</div>
-        <button class="btn m-skill" type="button" style="--d:.32s">${esc(K.skillBtn)} · <b>${esc(c.skill)}</b></button>
-        <div class="m-lab" style="--d:.38s">${esc(K.sceneLabel)}</div>
-        <div class="m-scenes" style="--d:.42s">${thumbs.map((t, k) => `<button class="m-sc${k ? '' : ' on'}" type="button" data-src="${t[1]}" data-cap="${esc(t[0])}"><img src="${IMG + t[1]}" alt="" loading="lazy"><span>${esc(t[0])}</span></button>`).join('')}</div>
-        <div class="m-nav" style="--d:.48s"><button type="button" data-go="${prev}">‹ ${esc(C[prev].name)}</button><button type="button" data-go="${next}">${esc(C[next].name)} ›</button></div>
-      </div></div>`;
-  }
-  function open(code) {
-    fill(code); m.hidden = false; body.classList.add('modal-open');
-    requestAnimationFrame(() => requestAnimationFrame(() => m.classList.add('on')));
-    Sound.play('paper');
-  }
-  function close() { m.classList.remove('on'); body.classList.remove('modal-open'); setTimeout(() => { if (!m.classList.contains('on')) { m.hidden = true; m.innerHTML = ''; } }, 380); }
-  m.addEventListener('click', e => {
-    if (e.target === m || e.target.closest('.m-close')) { close(); return; }
-    const go = e.target.closest('[data-go]'); if (go) { fill(go.dataset.go); Sound.play('paper'); return; }
-    if (e.target.closest('.m-skill')) { Skill.open(cur, e); return; }
-    const sc = e.target.closest('.m-sc');
-    if (sc) {
-      $$('.m-sc', m).forEach(b => b.classList.toggle('on', b === sc));
-      const art = $('.m-art', m), old = $('img', art), im = new Image();
-      im.className = 'inkin in'; im.alt = C[cur].name; im.src = IMG + sc.dataset.src;
-      art.replaceChild(im, old); $('.m-cap', m).textContent = sc.dataset.cap; Sound.play('tick');
+  /* ── 03 절초 ── */
+  const Skill = (() => {
+    const DUR = 5200; let i = -1, busy = false, timer = null, live = false, hover = false, sk, a, b, sl, nameEl;
+    const letters = s => [...s].map((ch, k) => `<span style="--i:${k}">${ch}</span>`).join('');
+    function build() {
+      const S = D.skill;
+      $('#skill').innerHTML = `<div class="sk" style="--dur:${DUR}ms"><div class="sk-imgs"><img class="sk-a" alt=""><img class="sk-b" alt=""></div><div class="sk-shade"></div><div class="sk-slash"></div>
+        <div class="wrap sk-in">${hd('03', S)}<div class="sk-name" aria-hidden="true"></div>
+          <div class="sk-low"><div class="sk-info"><div class="sk-who"><span class="sk-no"></span><b></b><span class="sk-role"></span></div><button class="btn btn-line sk-open" type="button">${S.open}<span class="ar"></span></button></div>
+          <div class="sk-bar"><button class="sk-arrow" type="button" data-d="-1" aria-label="${S.prev}"></button><div class="sk-thumbs">${CODES.map((c, k) => `<button type="button" data-i="${k}" style="--c:${D.chars[c].color}" aria-label="${D.chars[c].name} ${D.chars[c].skill}"><img loading="lazy" src="${face(c)}" alt=""></button>`).join('')}</div><button class="sk-arrow nx" type="button" data-d="1" aria-label="${S.next}"></button></div></div>
+        </div></div>`;
+      sk = $('.sk'); a = $('.sk-a', sk); b = $('.sk-b', sk); sl = $('.sk-slash', sk); nameEl = $('.sk-name', sk);
+      sk.addEventListener('click', e => {
+        const t = e.target.closest('.sk-thumbs button'), ar = e.target.closest('.sk-arrow');
+        if (t) go(+t.dataset.i, true); else if (ar) go(i + (+ar.dataset.d), true); else if (e.target.closest('.sk-open')) Modal.open(CODES[i]);
+      });
+      sk.addEventListener('pointerenter', () => { hover = true; sched(); });
+      sk.addEventListener('pointerleave', () => { hover = false; sched(); });
+      new IntersectionObserver(es => { live = es[0].isIntersecting; if (live && i < 0) go(0); sched(); }, { threshold: .35 }).observe(sk);
     }
-  });
-  return { open, close, get shown() { return !m.hidden; } };
-})();
-
-const Skill = (() => {
-  const s = $('#skillfx'); let t1 = 0;
-  function open(code, e) {
-    const c = C[code];
-    s.style.setProperty('--ox', (e ? e.clientX : innerWidth / 2) + 'px'); s.style.setProperty('--oy', (e ? e.clientY : innerHeight / 2) + 'px'); s.style.setProperty('--c', c.color);
-    s.innerHTML = `<img class="sk-img" src="${IMG}skill/${code}.webp" alt="${esc(c.name)} ${esc(c.skill)}"><div class="sk-rays"></div><div class="sk-shade"></div><div class="sk-flash"></div>
-      <div class="sk-name" aria-label="${esc(c.skill)}">${Array.from(c.skill).map((x, i) => x === ' ' ? '<i class="sp"></i>' : `<i style="--i:${i}">${esc(x)}</i>`).join('')}</div>
-      <div class="sk-who"><b>${esc(c.name)}</b><span>${esc(c.role)} · ${esc(D.cast.skillClose)}</span></div>`;
-    s.classList.toggle('long', Array.from(c.skill).length > 5);
-    s.hidden = false;
-    requestAnimationFrame(() => requestAnimationFrame(() => s.classList.add('on')));
-    Sound.play('swish'); clearTimeout(t1); t1 = setTimeout(() => Sound.play('thud'), 330);
-  }
-  function close() { s.classList.remove('on'); setTimeout(() => { if (!s.classList.contains('on')) { s.hidden = true; s.innerHTML = ''; } }, 580); }
-  s.addEventListener('click', close);
-  return { open, close, get shown() { return !s.hidden; } };
-})();
-
-/* ───────── 관계 · 배경 · 영상 · 시작 ───────── */
-function buildTies() {
-  const T = D.ties;
-  $('#ties .wrap').innerHTML = head(T.h) + leads(T.p) + '<div class="ties">' + T.list.map((t, i) => `
-    <div class="tie" data-r style="--d:${(i % 2 * .12).toFixed(2)}s">
-      <div class="tie-who"><svg viewBox="0 0 300 20" preserveAspectRatio="none" aria-hidden="true"><path pathLength="1" d="M4 10C60 2 110 18 150 10S240 2 296 10"/></svg>
-      ${t.who.map(c => `<button class="tie-p" type="button" data-c="${c}" style="--c:${C[c].color}"><img src="${IMG}av/${c}.webp" alt="" loading="lazy" width="72" height="72">${esc(C[c].name)}</button>`).join('')}</div>
-      <p>${esc(t.text)}</p>
-    </div>`).join('') + '</div>';
-  $('.ties').addEventListener('click', e => { const b = e.target.closest('.tie-p'); if (b) Modal.open(b.dataset.c); });
-}
-function buildPlaces() {
-  const P = D.places;
-  $('#places .wrap').innerHTML = head(P.h) + leads(P.p);
-  const box = document.createElement('div'); box.className = 'plq'; box.setAttribute('data-r', '');
-  box.innerHTML = P.rows.map(r => `<div class="plq-row"><div class="plq-track">${r.concat(r).map((c, i) => `<img src="${IMG}place/${c}.webp" alt="${i < r.length ? esc(P.names[c] || c) : ''}" loading="lazy" width="900" height="180">`).join('')}</div></div>`).join('');
-  $('#places').appendChild(box);
-  const tracks = $$('.plq-track', box).map((el, i) => ({ el, dir: i % 2 ? 1 : -1, off: i * 137, half: 1 }));
-  let boost = 0, last = 0, lastY = scrollY, run = false, raf = 0;
-  const measure = () => tracks.forEach(t => { t.half = (t.el.scrollWidth + (parseFloat(getComputedStyle(t.el).columnGap) || 0)) / 2; });
-  function loop(now) {
-    const dt = Math.min(.05, (now - last) / 1000 || 0); last = now;
-    boost *= Math.pow(.04, dt);
-    for (const t of tracks) {
-      t.off = (t.off + (28 + boost) * dt) % t.half;
-      t.el.style.transform = `translate3d(${(t.dir < 0 ? -t.off : t.off - t.half).toFixed(1)}px,0,0)`;
+    function sched() { clearTimeout(timer); const auto = live && !hover && !RM && !$('#modal').classList.contains('on'); sk.classList.toggle('auto', auto); if (auto) timer = setTimeout(() => go(i + 1), DUR); }
+    function go(n, user) {
+      if (busy) return; n = (n + CODES.length) % CODES.length; if (n === i) return;
+      busy = true; const c = CODES[n], ch = D.chars[c], first = i < 0; i = n;
+      const im = new Image();
+      im.onload = im.onerror = () => {
+        sk.style.setProperty('--c', ch.color);
+        $('.sk-no', sk).textContent = `${pad2(n + 1)} / ${CODES.length}`; $('.sk-who b', sk).textContent = ch.name; $('.sk-role', sk).textContent = ch.role;
+        $$('.sk-thumbs button', sk).forEach((t, k) => { t.classList.toggle('on', k === n); if (k === n && t.scrollIntoView && user) t.parentNode.scrollTo({ left: t.offsetLeft - t.parentNode.clientWidth / 2 + 27, behavior: 'smooth' }); });
+        nameEl.classList.remove('go'); nameEl.innerHTML = letters(ch.skill); void nameEl.offsetWidth; nameEl.classList.add('go');
+        const done = () => { a.style.transition = 'none'; sk.classList.remove('live'); a.src = im.src; void a.offsetWidth; a.style.transition = ''; sk.classList.add('live'); b.classList.remove('go'); busy = false; sched(); };
+        if (first || RM) { done(); return; }
+        b.src = im.src; b.classList.remove('go'); sl.classList.remove('go'); void b.offsetWidth; b.classList.add('go'); sl.classList.add('go');
+        if (user) Sound.play('slash');
+        setTimeout(done, 900);
+      };
+      im.src = `${IMG}skill/${c}.webp`;
     }
-    raf = run ? requestAnimationFrame(loop) : 0;
-  }
-  addEventListener('scroll', () => { const y = scrollY; boost = Math.min(900, boost + Math.abs(y - lastY) * 2.2); lastY = y; }, { passive: true });
-  addEventListener('resize', measure);
-  new IntersectionObserver(es => { run = es[0].isIntersecting && !reduce; if (run && !raf) { measure(); last = performance.now(); raf = requestAnimationFrame(loop); } }, { rootMargin: '120px' }).observe(box);
-  measure();
-}
-function buildPv() {
-  const P = D.pv;
-  $('#pv .wrap').innerHTML = head(P.h) + leads(P.p) + `<div class="pv-frame" data-r><video src="${esc(P.src)}" poster="${esc(P.poster)}" preload="none" playsinline></video><button class="pv-play" type="button" aria-label="${esc(P.play)}"><i></i></button></div>`;
-  const f = $('.pv-frame'), v = $('video', f);
-  $('.pv-play', f).addEventListener('click', () => { f.classList.add('playing'); v.controls = true; const p = v.play(); if (p && p.catch) p.catch(() => {}); });
-  v.addEventListener('ended', () => { f.classList.remove('playing'); v.controls = false; });
-}
-function buildStart() {
-  const S = D.start, F = D.foot;
-  $('#start .wrap').innerHTML = head(S.h) + `<div class="fin" data-r><i class="fin-moon"></i><img class="fin-logo" src="${IMG}logo.webp" alt="${esc(D.title)}" loading="lazy" width="1000" height="582">
-    <div><h3>${esc(S.name)}</h3>${S.p.map(p => `<p>${esc(p)}</p>`).join('')}${crackLink('btn-red', S.play)}</div></div>`;
-  $('#foot').innerHTML = `<div class="wrap"><b>${esc(D.title)} · ${esc(F.by)}</b>${F.lines.map(l => `<div>${esc(l)}</div>`).join('')}<a href="${esc(F.gugak)}" target="_blank" rel="noopener">${esc(F.gugakLabel)}</a></div>`;
-}
-
-/* ───────── 입장 ───────── */
-const Gate = (() => {
-  const gate = $('#gate'), cv = $('#blot'), tip = $('#tip');
-  let ctx, W = 0, H = 0, shape = null;
-  function size() { W = gate.offsetWidth; H = gate.offsetHeight; ctx = fitCanvas(cv, W, H); if (shape) paint(1); }
-  function paint(t) {
-    ctx.clearRect(0, 0, W, H); ctx.fillStyle = INK;
-    ctx.shadowColor = 'rgba(23,19,15,.45)'; ctx.shadowBlur = shape.R * .2;
-    drawSplat(ctx, shape, t); ctx.shadowBlur = 0;
-  }
-  function place(x, y) { tip.style.setProperty('--tx', x + 'px'); tip.style.setProperty('--ty', y + 'px'); }
-  function open(cx, cy, instant) {
-    if (opened) return;
-    opened = true; Sound.arm(); size();
-    const r = gate.getBoundingClientRect(), x = cx - r.left, y = cy - r.top;
-    shape = makeSplat(x, y, clamp(Math.min(W, innerHeight) * .1, 40, 108), 20261216, { drops: 56, spread: 5.2 });
-    if (instant || reduce) {
-      paint(1); body.classList.remove('locked'); body.classList.add('open', 'noanim');
-      Spine.start(cx, cy + scrollY, true); return;
+    /* 인물 창에서 여는 전체 화면 절초 */
+    function full(c, ev) {
+      const ch = D.chars[c], f = $('#skillfx');
+      f.style.setProperty('--cx', (ev ? ev.clientX : innerWidth / 2) + 'px'); f.style.setProperty('--cy', (ev ? ev.clientY : innerHeight / 2) + 'px'); f.style.setProperty('--c', ch.color);
+      f.innerHTML = `<img src="${IMG}skill/${c}.webp" alt="${ch.name} ${ch.skill}"><div class="sk-name go">${letters(ch.skill)}</div><div class="sfx-who"><span>${D.cast.skillClose}</span><b>${ch.name}</b></div>`;
+      f.classList.add('on'); Sound.play('slash'); setTimeout(() => Sound.play('gong'), 350); flash(false);
     }
-    gate.style.setProperty('--sx', x + 'px'); gate.style.setProperty('--sy', y + 'px');
-    place(cx, cy); tip.classList.remove('hover'); tip.classList.add('show', 'slam');
-    body.classList.add('opening');
-    setTimeout(() => {
-      Sound.play('splat');
-      const t0 = performance.now();
-      (function grow(now) { const t = clamp((now - t0) / 620, 0, 1); paint(t); if (t < 1) requestAnimationFrame(grow); })(t0);
-    }, 140);
-    setTimeout(() => { Sound.play('swish'); }, 520);
-    setTimeout(() => { Sound.play('thud'); body.classList.add('shake'); setTimeout(() => body.classList.remove('shake'), 400); }, 1900);
-    setTimeout(() => { body.classList.remove('locked'); body.classList.add('open'); Spine.start(cx, cy + scrollY); }, 2050);
-    setTimeout(() => body.classList.remove('opening'), 2700);
+    return { build, full, sched: () => sk && sched() };
+  })();
+
+  /* ── 04 첫 장면 ── */
+  function buildScene() {
+    const S = D.scene;
+    $('#scene').innerHTML = `${wm(S)}<div class="wrap">${hd('04', S)}<div class="vn" data-r>
+      <div class="vn-screen" tabindex="0" role="button" aria-label="${S.next}">
+        <div class="vn-bg"><img alt=""><img alt=""></div><div class="vn-fig"><img alt=""></div><div class="vn-shade"></div>
+        <div class="vn-ui"><div class="vn-name hide"><span></span></div><p class="vn-text"></p></div><i class="vn-next"></i>
+        <div class="vn-open"><img loading="lazy" src="${IMG}${S.place}" alt="${S.placeName}"><b>${S.open[0]}</b><span>${S.open[1]}</span><em>${S.next}</em></div>
+        <div class="vn-choices"></div><div class="vn-end"></div>
+      </div>
+      <div class="vn-foot"><div class="vn-dots">${S.steps.map(() => '<i></i>').join('')}</div><span>${S.next}</span></div></div></div>`;
+    const scr = $('.vn-screen'), bgs = $$('.vn-bg img', scr), fig = $('.vn-fig img', scr), nameEl = $('.vn-name', scr), text = $('.vn-text', scr),
+      openEl = $('.vn-open', scr), choices = $('.vn-choices', scr), endEl = $('.vn-end', scr), dots = $$('.vn-dots i');
+    let q = [], k = -1, phase = 'open', typing = null, fullText = '', bi = 0;
+    function bg(src, blur) { const im = bgs[bi ^= 1]; bgs[bi ^ 1].classList.remove('on'); im.className = ''; im.src = IMG + src; void im.offsetWidth; im.className = 'on' + (blur ? ' blur' : ''); }
+    function pic(st) {
+      if (!st.pic) return;
+      if (/^(scene|art)\//.test(st.pic)) { fig.className = ''; bg(st.pic, false); }
+      else { const card = st.pic.startsWith('card/'); bg(card ? st.pic : 'art/A.webp', true); fig.className = ''; fig.src = IMG + st.pic; void fig.offsetWidth; fig.className = 'on' + (card ? ' card' : '') + (st.slam ? ' slam' : ''); }
+    }
+    function type(t) {
+      fullText = t; let n = 0; text.textContent = ''; scr.classList.remove('wait'); clearInterval(typing);
+      if (RM) { text.textContent = t; scr.classList.add('wait'); return; }
+      typing = setInterval(() => { n++; text.textContent = fullText.slice(0, n); if (n % 3 === 0) Sound.play('type'); if (n >= fullText.length) { clearInterval(typing); typing = null; scr.classList.add('wait'); } }, 26);
+    }
+    function say(st) {
+      if (st.t === 'd') { nameEl.classList.remove('hide'); nameEl.classList.toggle('you', st.who === S.you); nameEl.firstChild.textContent = st.who; } else nameEl.classList.add('hide');
+      text.classList.toggle('nar', st.t === 'n'); type(st.text);
+      if (st.slam) { Sound.play('slash'); flash(false); }
+      if (st.thud) { Sound.play('thud'); scr.animate([{ transform: 'translateY(0)' }, { transform: 'translateY(10px)' }, { transform: 'translateY(-4px)' }, { transform: 'none' }], { duration: 380 }); }
+    }
+    function next() {
+      if (phase === 'pick' || phase === 'end') return;
+      if (typing) { clearInterval(typing); typing = null; text.textContent = fullText; scr.classList.add('wait'); return; }
+      if (phase === 'open') { openEl.classList.add('off'); phase = 'steps'; q = S.steps; k = -1; bg('art/A.webp', true); }
+      k++;
+      if (k >= q.length) { if (phase === 'steps') pickUp(); else end(); return; }
+      if (phase === 'steps') dots[k].classList.add('on');
+      Sound.play('tick'); pic(q[k]); say(q[k]);
+    }
+    function pickUp() {
+      phase = 'pick'; scr.classList.remove('wait');
+      choices.innerHTML = `<h4>${S.pick}</h4>` + S.replies.map((r, i) => `<button type="button" data-i="${i}" style="--i:${i}">${r.label}</button>`).join('');
+      choices.classList.add('on');
+    }
+    function end() {
+      phase = 'end'; scr.classList.remove('wait'); const T = S.status;
+      endEl.innerHTML = `<div class="st"><div class="st-top"><span>${T.date}</span><span>${T.place}</span></div>
+        <div class="st-who"><img src="${face('A')}" alt=""><div><b>${T.who}</b><span>${T.rel}</span></div></div>
+        <dl>${T.rows.map(r => `<dt>${r[0]}</dt><dd>${r[1]}</dd>`).join('')}</dl><p class="st-think">${T.think}</p><p class="st-tie"><b>${T.tie[0]}</b>${T.tie[1]}</p></div>
+        <div class="vn-fin"><h4>${S.after}</h4><a class="btn btn-red" data-crack href="${D.crack}">${D.hero.play}<span class="ar"></span></a><button class="again" type="button">${S.again}</button></div>`;
+      endEl.classList.add('on'); Sound.play('pluck');
+    }
+    function reset() {
+      clearInterval(typing); typing = null; phase = 'open'; k = -1; text.textContent = ''; nameEl.classList.add('hide');
+      endEl.classList.remove('on'); choices.classList.remove('on'); openEl.classList.remove('off'); scr.classList.remove('wait');
+      bgs.forEach(b => b.className = ''); fig.className = ''; dots.forEach(d => d.classList.remove('on'));
+    }
+    scr.addEventListener('click', e => {
+      const ch = e.target.closest('.vn-choices button');
+      if (ch) { const r = S.replies[+ch.dataset.i]; choices.classList.remove('on'); phase = 'reply'; q = r.text.map((t, j) => ({ t: j === 1 ? 'n' : 'd', who: S.you, text: t })).concat(r.react); k = -1; next(); return; }
+      if (e.target.closest('.again')) { reset(); return; }
+      if (e.target.closest('.vn-choices,.vn-end')) return;
+      next();
+    });
+    scr.addEventListener('keydown', e => { if (e.target === scr && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); next(); } });
   }
-  gate.addEventListener('pointerdown', e => {
-    if (opened || e.button > 0) return;
-    if (e.target.closest('.gate-skip')) return;
-    open(e.clientX, e.clientY);
-  });
-  $('.gate-skip').addEventListener('click', () => open(innerWidth * .5, innerHeight * .56, true));
-  addEventListener('keydown', e => { if (!opened && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); open(innerWidth * .5, innerHeight * .56); } });
-  if (fine) gate.addEventListener('pointermove', e => { if (opened) return; place(e.clientX, e.clientY); tip.classList.add('show', 'hover'); });
-  addEventListener('resize', size);
-  size();
-  return { open };
-})();
 
-/* ───────── 나타나기 · 숫자 · 위쪽 줄 ───────── */
-function countUp(el) {
-  const to = +el.dataset.count;
-  if (reduce) { el.textContent = to; return; }
-  const t0 = performance.now(), dur = 1300;
-  (function step(now) { const t = clamp((now - t0) / dur, 0, 1); el.textContent = Math.round(to * (1 - Math.pow(1 - t, 3))); if (t < 1) requestAnimationFrame(step); })(t0);
-}
-function watch() {
-  const io = new IntersectionObserver(es => es.forEach(e => {
-    if (!e.isIntersecting) return;
-    e.target.classList.add('in'); io.unobserve(e.target);
-    $$('[data-count]', e.target).forEach(countUp);
-  }), { threshold: .12, rootMargin: '0px 0px -7% 0px' });
-  $$('[data-r]').forEach(n => io.observe(n));
-  const links = $$('.top-nav a');
-  const nav = new IntersectionObserver(es => es.forEach(e => {
-    if (!e.isIntersecting) return;
-    links.forEach(a => { const on = a.getAttribute('href') === '#' + e.target.id; a.classList.toggle('on', on); if (on && a.scrollIntoView && innerWidth < 900) a.parentNode.scrollLeft = a.offsetLeft - 40; });
-  }), { rootMargin: '-45% 0px -50% 0px' });
-  $$('main > section').forEach(s => nav.observe(s));
-}
-let toastT = 0;
-function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 2200); }
+  /* ── 05 천가연의 마음 ── */
+  function buildHeart() {
+    const Hh = D.heart;
+    $('#heart').innerHTML = `${wm(Hh)}<div class="wrap heart-grid">
+      <div class="heart-l">${hd('05', Hh, true)}<div class="heart-p" data-r>${Hh.p.map(p => `<p>${p}</p>`).join('')}</div>
+        <div class="emo" data-r><h4>${Hh.startLabel}</h4>${Hh.start.map(e => `<div class="emo-row"><span>${e[0]}</span><i><b style="--v:${e[1]}"></b></i><em>${e[1]}%</em></div>`).join('')}</div></div>
+      <div class="heart-r" data-r="right"><figure class="face" style="--s:0"><img loading="lazy" src="${IMG}${Hh.faces[0][1]}" alt="${D.chars.A.name}"><figcaption>${Hh.faces[0][0]}</figcaption><span class="lv"></span></figure>
+        <div class="stg"><div class="lab">${Hh.stageLabel}<small>${Hh.stageHint}</small></div><div class="stg-track">${Hh.stages.map((s, i) => `<button type="button" data-i="${i}"><small>${i + 1}</small>${s[0]}</button>`).join('')}</div><p class="stg-desc"></p></div>
+        <div class="lab" style="margin-top:26px">${Hh.faceLabel}</div><div class="chips" style="margin-top:0">${Hh.faces.map((f, i) => `<button type="button" data-i="${i}"${i ? '' : ' class="on"'}>${f[0]}</button>`).join('')}</div></div></div>`;
+    const sec = $('#heart'), fg = $('.face', sec), img = $('img', fg);
+    const stage = (i, quiet) => {
+      fg.style.setProperty('--s', (i / (Hh.stages.length - 1)).toFixed(3));
+      $$('.stg-track button', sec).forEach((b, k) => { b.classList.toggle('on', k === i); b.classList.toggle('lit', k < i); });
+      $('.stg-desc', sec).innerHTML = `<b>${Hh.stages[i][0]}</b> · ${Hh.stages[i][1]}`; $('.lv', fg).textContent = `${i + 1} / ${Hh.stages.length}`;
+      if (!quiet) Sound.play('pluck');
+    };
+    $('.stg-track', sec).addEventListener('click', e => { const b = e.target.closest('button'); if (b) stage(+b.dataset.i); });
+    $('.chips', sec).addEventListener('click', e => {
+      const b = e.target.closest('button'); if (!b) return; const f = Hh.faces[+b.dataset.i];
+      $$('.chips button', sec).forEach(x => x.classList.toggle('on', x === b));
+      img.classList.add('out'); const im = new Image(); im.onload = im.onerror = () => { img.src = im.src; $('figcaption', fg).textContent = f[0]; img.classList.remove('out'); }; im.src = IMG + f[1];
+      Sound.play('tap');
+    });
+    stage(0, true);
+  }
 
-/* ───────── 시작 ───────── */
-if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
-buildTop(); buildHero(); buildAbout(); buildScene(); buildHeart(); buildMap(); buildCast(); buildTies(); buildPlaces(); buildPv(); buildStart();
-watch();
+  /* ── 06 강호 지도 ── */
+  function buildMap() {
+    const M = D.map; let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const peaks = (cx, cy, n, sx, sy) => { let d = ''; for (let i = 0; i < n; i++) { const x = cx + (rnd() - .5) * sx, y = cy + (rnd() - .5) * sy, s = 9 + rnd() * 9; d += `M${(x - s).toFixed(0)} ${(y + s * .8).toFixed(0)}l${s.toFixed(0)} ${(-s * 1.6).toFixed(0)}l${s.toFixed(0)} ${(s * 1.6).toFixed(0)}`; } return d; };
+    const mts = peaks(330, 655, 12, 240, 70) + peaks(140, 590, 8, 150, 80) + peaks(200, 330, 7, 150, 60) + peaks(470, 300, 5, 90, 40) + peaks(590, 262, 3, 50, 20) + peaks(790, 470, 4, 80, 34) + peaks(520, 100, 7, 300, 50) + peaks(90, 150, 8, 150, 120);
+    const N = M.nodes, at = n => N.find(x => x.name === n), line = a => a.map(at).map((n, i) => `${i ? 'L' : 'M'}${n.x} ${n.y}`).join('');
+    const roads = [['운남', '십만대산', '성도', '화산', '숭산', '개봉', '제남'], ['성도', '장강 삼협', '무창', '황산', '항주', '고소'], ['화산', '북해'], ['무창', '숭산']].map(line).join('');
+    const coast = 'M905 0C880 50 852 92 832 128C858 142 902 138 940 160C958 178 932 198 902 206C926 252 950 300 968 338C992 374 962 412 938 440C954 500 942 562 916 612C892 660 852 700 804 720';
+    const sea = [[956, 40], [898, 104], [972, 206], [984, 286], [988, 430], [972, 506], [956, 604], [934, 664], [890, 700], [962, 120]].map(p => `M${p[0] - 16} ${p[1]}q8 -7 16 0t16 0`).join('');
+    const grid = Array.from({ length: 9 }, (_, i) => `<line x1="${(i + 1) * 100}" y1="0" x2="${(i + 1) * 100}" y2="720"/>`).join('') + Array.from({ length: 6 }, (_, i) => `<line x1="0" y1="${(i + 1) * 103}" x2="1000" y2="${(i + 1) * 103}"/>`).join('');
+    const nodes = N.map((n, i) => `<g class="node" data-i="${i}" style="--i:${i}" transform="translate(${n.x} ${n.y})" tabindex="0" role="button" aria-label="${n.name} ${n.note}"><circle class="pulse" r="9"/><circle class="dot" r="7"/><text class="nm" text-anchor="middle" y="${n.below ? 31 : -15}">${n.name}</text><text class="nt" text-anchor="middle" y="${n.below ? 47 : -36}">${n.note}</text></g>`).join('');
+    $('#map').innerHTML = `${wm(M)}<div class="wrap">${hd('06', M)}<div class="map-grid"><div class="map-box" data-r="left"><svg viewBox="0 0 1000 720" role="img" aria-label="${M.h}">
+      <defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#dcb872" stop-opacity=".05"/><stop offset="1" stop-color="#dcb872" stop-opacity=".16"/></linearGradient></defs>
+      <g class="grid">${grid}</g><path d="${coast}L0 720L0 0Z" fill="url(#lg)"/><path class="sea" d="${sea}"/>
+      <g transform="translate(64 78)"><circle class="cps" r="27"/><circle class="cps" r="20" stroke-dasharray="2 5"/><path class="cps" d="M0 -34L7 0L0 34L-7 0Z" style="fill:#dcb87233"/><text class="cpt" text-anchor="middle" y="-40">北</text></g><path class="land" d="${coast}" style="fill:none" pathLength="1" />
+      <path class="mt" d="${mts}"/>
+      <path class="river" pathLength="1" d="M0 262C120 214 200 124 300 112C382 104 432 132 442 192C450 250 520 252 592 238C662 224 722 202 792 170C822 156 846 144 868 136"/>
+      <path class="river" pathLength="1" d="M0 486C110 452 180 446 250 434C332 420 402 432 486 406C562 384 602 432 652 420C722 406 762 382 822 374C872 368 922 352 964 344"/>
+      <text class="rv" x="350" y="92">황하</text><text class="rv" x="360" y="452">장강</text>
+      ${M.regions.map(r => `<text class="rg" x="${r[1]}" y="${r[2]}" text-anchor="middle">${r[0]}</text>`).join('')}
+      <path class="road" d="${roads}"/>${nodes}</svg></div><aside class="map-side" data-r="right"></aside></div></div>`;
+    $$('#map [pathLength]').forEach(p => p.style.setProperty('--len', 1));
+    const side = $('.map-side');
+    const pick = (i, quiet) => {
+      const n = N[i]; $$('.node').forEach((g, k) => g.classList.toggle('on', k === i));
+      side.classList.remove('swap'); void side.offsetWidth; side.classList.add('swap');
+      side.innerHTML = `<div class="plq-one"><img src="${IMG}${n.place}" alt=""></div><h3><small>${n.note}</small>${n.name}</h3><div class="map-who">${n.who.map(c => { const ch = D.chars[c]; return `<button type="button" data-c="${c}" style="--c:${ch.color}"><img src="${IMG}art/${c}.webp" alt=""><span class="who-t"><span><b>${ch.name}</b><span>${ch.role} · ${ch.info}</span></span><em>${M.open}</em></span></button>`; }).join('')}</div>`;
+      if (!quiet) Sound.play('pluck');
+    };
+    $('.map-box').addEventListener('click', e => { const g = e.target.closest('.node'); if (g) pick(+g.dataset.i); });
+    $('.map-box').addEventListener('keydown', e => { const g = e.target.closest('.node'); if (g && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); pick(+g.dataset.i); } });
+    side.addEventListener('click', e => { const b = e.target.closest('button'); if (b) Modal.open(b.dataset.c); });
+    pick(0, true);
+    const mb = $('.map-box'); requestAnimationFrame(() => { mb.scrollLeft = (mb.scrollWidth - mb.clientWidth) * .45; });
+  }
 
-document.addEventListener('click', e => {
-  const a = e.target.closest('[data-crack]');
-  if (a && D.crack === '#') { e.preventDefault(); toast(D.crackWait); }
-});
-document.addEventListener('pointerdown', e => {
-  if (!body.classList.contains('open')) return;
-  const dark = e.target.closest('.stage,.map-panel,.fin,#skillfx,.m-art,.pv-frame,#modal');
-  Fx.add(e.clientX, e.clientY, 6 + Math.random() * 8, dark ? 'rgba(216,189,124,.9)' : INK);
-  if (!e.target.closest('a,button,.stage,.node,video')) Sound.play('drip');
-});
-addEventListener('keydown', e => {
-  if (e.key !== 'Escape') return;
-  if (Skill.shown) Skill.close(); else if (Modal.shown) Modal.close();
-});
+  /* ── 07 인물 관계 ── */
+  function buildTies() {
+    const T = D.ties;
+    $('#ties').innerHTML = `${wm(T)}<div class="wrap">${hd('07', T)}<div class="ties">${T.list.map((t, i) => `<article class="tie" data-r style="--dl:${(i % 2) * 90}ms"><span class="tie-no" aria-hidden="true">${pad2(i + 1)}</span>
+      <div class="tie-faces">${t.who.map((c, k) => `<button type="button" data-c="${c}" style="--c:${D.chars[c].color};--i:${k}" aria-label="${D.chars[c].name}"><img loading="lazy" src="${face(c)}" alt=""></button>`).join('')}</div>
+      <h3>${t.who.map(c => D.chars[c].name).join('<i>×</i>')}</h3><p>${t.text}</p></article>`).join('')}</div></div>`;
+    $('.ties').addEventListener('click', e => { const b = e.target.closest('button'); if (b) Modal.open(b.dataset.c); });
+  }
 
-const target = location.hash.length > 1 && document.getElementById(location.hash.slice(1));
-if (target && target.id !== 'gate') {
-  Gate.open(innerWidth * .5, innerHeight * .56, true);
-  setTimeout(() => target.scrollIntoView(), 80);
-} else {
-  scrollTo(0, 0);
-}
+  /* ── 08 배경 현판 ── */
+  let plqRows = [];
+  function buildPlaces() {
+    const P = D.places;
+    $('#places').innerHTML = `${wm(P)}<div class="wrap">${hd('08', P)}</div><div class="plq-rows">${P.rows.map(r => { const it = r.map(k => `<figure class="plq"><img loading="lazy" src="${IMG}place/${k}.webp" alt="${P.names[k]}" title="${P.names[k]}"></figure>`).join(''); return `<div class="plq-row"><div class="plq-track">${it}${it}</div></div>`; }).join('')}</div>`;
+    plqRows = $$('.plq-track').map((el, i) => ({ el, x: 0, dir: i % 2 ? 1 : -1, sp: .32 + (i % 3) * .1 }));
+    let vis = false, lastY = scrollY, vel = 0;
+    new IntersectionObserver(es => { vis = es[0].isIntersecting; }, { rootMargin: '200px' }).observe($('.plq-rows'));
+    const tick = () => {
+      requestAnimationFrame(tick); if (!vis || RM || document.hidden) return;
+      const y = scrollY; vel += ((y - lastY) - vel) * .12; lastY = y;
+      for (const r of plqRows) {
+        const half = r.el.scrollWidth / 2; if (!half) continue;
+        r.x += (r.sp + Math.abs(vel) * .25) * r.dir;
+        if (r.x <= -half) r.x += half; if (r.x > 0) r.x -= half;
+        r.el.style.transform = `translate3d(${r.x.toFixed(1)}px,0,0)`;
+      }
+    };
+    requestAnimationFrame(tick);
+  }
+
+  /* ── 09 영상 ── */
+  function buildPv() {
+    const P = D.pv;
+    $('#pv').innerHTML = `${wm(P)}<div class="wrap">${hd('09', P)}<div class="pv-frame" data-r="zoom"><video preload="none" playsinline poster="${P.poster}" src="${P.src}"></video><button class="pv-play" type="button" aria-label="${P.play}"><i></i><span>${P.play}</span></button></div></div>`;
+    const f = $('.pv-frame'), v = $('video', f);
+    $('.pv-play', f).addEventListener('click', () => { v.controls = true; v.play().catch(() => { }); });
+    v.addEventListener('play', () => { f.classList.add('playing'); Sound.duck(true); });
+    v.addEventListener('pause', () => Sound.duck(false));
+    v.addEventListener('ended', () => { f.classList.remove('playing'); v.controls = false; Sound.duck(false); });
+  }
+
+  /* ── 10 시작하기 ── */
+  function buildStart() {
+    const S = D.start, ring = '天魔神敎 · 初面婚談 · 江湖群雄 · '.repeat(5);
+    $('#start').innerHTML = `<div class="moon" aria-hidden="true"></div><div class="moon-ring" aria-hidden="true"><svg viewBox="0 0 1000 1000"><defs><path id="mr" d="M500 500m-470 0a470 470 0 1 1 940 0a470 470 0 1 1-940 0"/></defs><text><textPath href="#mr">${ring}</textPath></text></svg></div>
+      <div class="wrap start-in"><div class="hd-lab" data-r><b>10</b>${S.en}</div><img class="start-logo" data-r="zoom" loading="lazy" src="${IMG}logo.webp" alt="${D.title}" width="1000" height="582">
+      <h3 data-r>${S.name}</h3>${S.p.map(p => `<p data-r>${p}</p>`).join('')}<div data-r><a class="btn btn-red" data-crack href="${D.crack}">${S.play}<span class="ar"></span></a></div></div>`;
+    const F = D.foot;
+    $('#foot').innerHTML = `<div class="wrap"><b>${D.title}</b>${F.by}<br>${F.lines[0]} <a href="${F.gugak}" target="_blank" rel="noopener">${F.gugakLabel}</a><br>${F.lines[1]}</div>`;
+  }
+
+  /* ── 인물 창 ── */
+  const Modal = (() => {
+    const m = $('#modal'); let cur = null;
+    function open(c, ev) {
+      cur = c; const ch = D.chars[c], i = CODES.indexOf(c), pv = CODES[(i + CODES.length - 1) % CODES.length], nx = CODES[(i + 1) % CODES.length];
+      const th = [[D.cast.artLabel, `art/${c}.webp`]].concat(ch.scenes.map((n, k) => [n, `scene/${c}_${[23, 25, 27][k]}.webp`]));
+      m.innerHTML = `<div class="m-panel" style="--c:${ch.color}" role="dialog" aria-modal="true" aria-label="${ch.name}"><button class="m-x" type="button" aria-label="${D.cast.close}"></button>
+        <div class="m-art"><img src="${IMG}${th[0][1]}" alt="${ch.name}"><span class="m-cap">${th[0][0]}</span></div>
+        <div class="m-body"><div class="m-role">${ch.role} · ${ch.base}</div><h3>${ch.name}<small>${ch.info}</small></h3><p class="m-desc">${ch.desc}</p>
+          <div class="m-quote"><small>${D.cast.quoteLabel}</small>“${ch.quote}”</div>
+          <button class="btn btn-red m-skill" type="button"><small>${D.cast.skillBtn}</small>${ch.skill}<span class="ar"></span></button>
+          <div class="m-th-lab">${D.cast.sceneLabel}</div><div class="m-thumbs">${th.map((t, k) => `<button type="button" data-k="${k}"${k ? '' : ' class="on"'}><img loading="lazy" src="${IMG}${t[1]}" alt=""><span>${t[0]}</span></button>`).join('')}</div>
+          <div class="m-navs"><button type="button" data-go="${pv}">← ${D.chars[pv].name}</button><button type="button" data-go="${nx}">${D.chars[nx].name} →</button></div></div></div>`;
+      m._th = th; m.classList.add('on'); document.documentElement.style.overflow = 'hidden'; Sound.play('whoosh'); Skill.sched();
+    }
+    function close() { if (!m.classList.contains('on')) return; m.classList.remove('on'); m.innerHTML = ''; document.documentElement.style.overflow = ''; cur = null; Skill.sched(); }
+    m.addEventListener('click', e => {
+      if (e.target === m || e.target.closest('.m-x')) { close(); return; }
+      const t = e.target.closest('.m-thumbs button'), g = e.target.closest('[data-go]');
+      if (t) {
+        const th = m._th[+t.dataset.k], img = $('.m-art img', m);
+        $$('.m-thumbs button', m).forEach(b => b.classList.toggle('on', b === t));
+        img.classList.add('out'); const im = new Image(); im.onload = im.onerror = () => { img.src = im.src; $('.m-cap', m).textContent = th[0]; img.classList.remove('out'); }; im.src = IMG + th[1]; Sound.play('tap');
+      } else if (g) open(g.dataset.go);
+      else if (e.target.closest('.m-skill')) Skill.full(cur, e);
+    });
+    return { open, close, get cur() { return cur; } };
+  })();
+
+  /* ── 보이면 나타나기 · 숫자 세기 · 스크롤 ── */
+  function watch() {
+    const io = new IntersectionObserver(es => es.forEach(e => {
+      if (!e.isIntersecting) return; const t = e.target; t.classList.add('in'); io.unobserve(t);
+      $$('[data-count]', t).forEach(n => { const to = +n.dataset.count, t0 = performance.now(); if (RM) { n.textContent = to; return; } const f = now => { const p = clamp((now - t0) / 1500, 0, 1); n.textContent = Math.round(to * (1 - Math.pow(1 - p, 3))); if (p < 1) requestAnimationFrame(f); }; requestAnimationFrame(f); });
+    }), { threshold: .14, rootMargin: '0px 0px -6% 0px' });
+    $$('[data-r],.hd,.emo,.map-box,.tie').forEach(e => io.observe(e));
+    const sio = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); sio.unobserve(e.target); } }), { rootMargin: '0px 0px -20% 0px' });
+    $$('.sec').forEach(e => sio.observe(e));
+    const links = $$('.top-nav a');
+    const so = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) links.forEach(a => a.classList.toggle('on', a.getAttribute('href') === '#' + e.target.id)); }), { rootMargin: '-45% 0px -50% 0px' });
+    $$('main>section').forEach(s => so.observe(s));
+    const hv = $('.hv');
+    new IntersectionObserver(es => { if (!hv) return; if (es[0].isIntersecting) hv.play().catch(() => { }); else hv.pause(); }).observe($('#hero'));
+  }
+  let ticking = false;
+  function onScroll() {
+    if (ticking) return; ticking = true;
+    requestAnimationFrame(() => {
+      ticking = false; const y = scrollY, max = document.documentElement.scrollHeight - innerHeight;
+      $('#bar').style.transform = `scaleX(${max > 0 ? y / max : 0})`;
+      $('#top').classList.toggle('solid', y > 40);
+      if (y < innerHeight) $('.hv').style.setProperty('--py', (y * .18).toFixed(1) + 'px');
+      story();
+      if (!RM) $$('.wm').forEach(w => { const r = w.parentNode.getBoundingClientRect(); if (r.bottom > 0 && r.top < innerHeight) w.style.setProperty('--wx', ((r.top - innerHeight * .3) * .12).toFixed(1) + 'px'); });
+    });
+  }
+
+  let started = false;
+  function start() {
+    if (started) return; started = true;
+    Fx.start(); watch(); addEventListener('scroll', onScroll, { passive: true }); addEventListener('resize', onScroll); onScroll();
+  }
+
+  /* ── 손이 닿을 때마다 ── */
+  function touch() {
+    addEventListener('pointerdown', e => {
+      if (!Gate.opened || e.button > 0) return;
+      Fx.slash(e.clientX, e.clientY, false);
+      if (!e.target.closest('.vn-screen,.sk,.pv-frame')) Sound.play('tap');
+    });
+    let lastTick = 0;
+    document.addEventListener('pointerover', e => { if (!FINE) return; const t = e.target.closest('a,button,.node'); if (t && performance.now() - lastTick > 70) { lastTick = performance.now(); Sound.play('tick'); } });
+    document.addEventListener('click', e => { const a = e.target.closest('[data-crack]'); if (a && D.crack === '#') { e.preventDefault(); toast(D.crackWait); } });
+    addEventListener('keydown', e => { if (e.key !== 'Escape') return; const f = $('#skillfx'); if (f.classList.contains('on')) { f.classList.remove('on'); f.innerHTML = ''; } else if ($('#modal').classList.contains('on')) Modal.close(); else document.body.classList.remove('menu'); });
+    $('#skillfx').addEventListener('click', () => { const f = $('#skillfx'); f.classList.remove('on'); f.innerHTML = ''; });
+    if (FINE && !RM) {
+      const cur = $('#cur'); let cx = 0, cy = 0, tx = 0, ty = 0;
+      addEventListener('pointermove', e => { tx = e.clientX; ty = e.clientY; cur.classList.add('show'); cur.classList.toggle('on', !!e.target.closest('a,button,.node,.vn-screen,#gate')); });
+      document.addEventListener('pointerleave', () => cur.classList.remove('show'));
+      const mv = () => { cx += (tx - cx) * .22; cy += (ty - cy) * .22; cur.style.transform = `translate3d(${cx.toFixed(1)}px,${cy.toFixed(1)}px,0)`; requestAnimationFrame(mv); }; mv();
+      document.addEventListener('pointermove', e => {
+        const t = e.target.closest('[data-tilt]'); if (!t) return;
+        const r = t.getBoundingClientRect(), px = (e.clientX - r.left) / r.width - .5, py = (e.clientY - r.top) / r.height - .5;
+        t.style.setProperty('--ry', (px * 10).toFixed(2) + 'deg'); t.style.setProperty('--rx', (-py * 8).toFixed(2) + 'deg');
+        if (!t._tl) { t._tl = true; t.addEventListener('pointerleave', () => { t.style.removeProperty('--ry'); t.style.removeProperty('--rx'); }); }
+      });
+    }
+  }
+
+  /* ── 차례대로 짓기 ── */
+  buildTop(); buildHero(); buildAbout(); buildCast(); Skill.build(); buildScene(); buildHeart(); buildMap(); buildTies(); buildPlaces(); buildPv(); buildStart(); touch();
+  Gate.build();
+  if (location.hash && location.hash.length > 1 && document.getElementById(location.hash.slice(1))) {
+    Gate.open(true); requestAnimationFrame(() => document.getElementById(location.hash.slice(1)).scrollIntoView());
+  }
 })();
