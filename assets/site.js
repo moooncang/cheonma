@@ -171,13 +171,6 @@
     const g = $('#gate'); let opened = false, tm = [];
     function build() {
       g.classList.add('idle'); g.setAttribute('role', 'button'); g.setAttribute('tabindex', '0'); g.setAttribute('aria-label', D.hero.enter);
-      /* 팔괘 · 눈금 · 감은 눈. 글자는 두지 않는다 */
-      const tri = ['111', '011', '101', '001', '110', '010', '100', '000'].map((t, k) => `<g transform="rotate(${k * 45} 300 300)">${[...t].map((v, r) => `<path d="M276 ${40 + r * 12}${v === '1' ? 'h48' : 'h19m10 0h19'}"/>`).join('')}</g>`).join('');
-      const tick = Array.from({ length: 72 }, (_, k) => `<path d="M300 ${k % 6 ? 92 : 86}v${k % 6 ? 7 : 16}" transform="rotate(${k * 5} 300 300)"/>`).join('');
-      g.innerHTML = `<div class="gate-art" aria-hidden="true"><i class="g-moon"></i>
-        <svg class="g-ring" viewBox="0 0 600 600"><g class="g-tri">${tri}</g><g class="g-tick">${tick}</g><circle class="g-c1" cx="300" cy="300" r="220"/><circle class="g-c2" cx="300" cy="300" r="176"/><circle class="g-arc" cx="300" cy="300" r="198" pathLength="100"/>
-          <g class="g-lidw"><g class="g-lid"><path d="M100 300Q300 222 500 300"/><path d="M100 300Q300 378 500 300"/></g></g><path class="g-dia" d="M300 8l7 10l-7 10l-7 -10zM300 564l7 10l-7 10l-7 -10zM8 300l10 -7l10 7l-10 7zM564 300l10 -7l10 7l-10 7z"/></svg>
-        <i class="g-pulse"></i><i class="g-pulse p2"></i></div><i class="g-beam" aria-hidden="true"></i>${['tl', 'tr', 'bl', 'br'].map(c => `<i class="g-cn ${c}" aria-hidden="true"></i>`).join('')}`;
       const v = $('.hv'); if (v) v.play().catch(() => { });
       setTimeout(() => g.classList.add('ready'), 80);
       g.addEventListener('click', () => open(false));

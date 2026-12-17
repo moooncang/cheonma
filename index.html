@@ -13,12 +13,25 @@
 <link rel="icon" href="assets/img/av/A.webp">
 <link rel="preload" as="font" type="font/woff2" href="assets/font/NotoSerifKR-Black.woff2" crossorigin>
 <link rel="preload" as="image" href="assets/video/hero-poster.jpg">
-<link rel="stylesheet" href="assets/site.css?v=4">
+<link rel="stylesheet" href="assets/site.css?v=5">
 </head>
 <body class="locked">
 <div id="bar"></div>
 <header id="top"></header>
-<div id="gate"></div>
+<div id="gate">
+  <div class="gate-art" aria-hidden="true">
+    <i class="g-moon"></i>
+    <img class="g-tri" src="assets/img/gate/trigrams.webp" alt="" fetchpriority="high">
+    <img class="g-seal" src="assets/img/gate/seal.webp" alt="" fetchpriority="high">
+    <img class="g-tick" src="assets/img/gate/ticks.webp" alt="">
+    <img class="g-arc" src="assets/img/gate/arcs.webp" alt="" fetchpriority="high">
+    <div class="g-lidw"><img class="g-lid" src="assets/img/gate/eyelids.webp" alt="" fetchpriority="high"></div>
+    <i class="g-pulse"></i><i class="g-pulse p2"></i>
+  </div>
+  <i class="g-beam"></i>
+  <i class="g-cn tl"></i><i class="g-cn tr"></i>
+  <i class="g-cn bl"></i><i class="g-cn br"></i>
+</div>
 
 <main>
   <section id="hero"></section>
@@ -44,6 +57,6 @@
 <div id="toast" role="status"></div>
 
 <script src="assets/data.js?v=4"></script>
-<script src="assets/site.js?v=4"></script>
+<script src="assets/site.js?v=5"></script>
 </body>
 </html>
