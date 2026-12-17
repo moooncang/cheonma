@@ -7,6 +7,8 @@
   const IMG = 'assets/img/';
   const RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const FINE = matchMedia('(hover:hover) and (pointer:fine)').matches;
+  const narrow = matchMedia('(max-width:900px)');
+  const portraitVideo = '(max-width:600px) and (orientation:portrait)';
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const CODES = Object.keys(D.chars);
   const pad2 = n => String(n).padStart(2, '0');
@@ -72,12 +74,12 @@
     const c = $('#fx'), x = c.getContext('2d');
     let W = 0, H = 0, dpr = 1, on = false, last = 0;
     const em = [], sl = [], sp = [];
-    function size() { dpr = Math.min(devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight; c.width = W * dpr; c.height = H * dpr; x.setTransform(dpr, 0, 0, dpr, 0, 0); }
+    function size() { dpr = Math.min(devicePixelRatio || 1, narrow.matches ? 1.5 : 2); W = innerWidth; H = innerHeight; c.width = W * dpr; c.height = H * dpr; x.setTransform(dpr, 0, 0, dpr, 0, 0); }
     function ember(init) { return { x: Math.random() * W, y: init ? Math.random() * H : H + 10, r: .6 + Math.random() * 1.7, vy: .18 + Math.random() * .55, vx: (Math.random() - .5) * .25, a: .2 + Math.random() * .5, ph: Math.random() * 6.3, g: Math.random() < .28 }; }
     function loop(t) {
       if (!on) return;
       requestAnimationFrame(loop);
-      if (document.hidden) return;
+      if (document.hidden || (narrow.matches && !sl.length && !sp.length && t - last < 30)) return;
       const dt = Math.min(40, t - last || 16) / 16; last = t;
       x.clearRect(0, 0, W, H);
       x.globalCompositeOperation = 'lighter';
@@ -131,15 +133,26 @@
   }
 
   /* ── 위쪽 줄 · 소리 단추 ── */
+  function setMenu(open) {
+    document.body.classList.toggle('menu', open);
+    $('.top-menu').setAttribute('aria-expanded', String(open));
+    $('main').inert = open;
+    $('#foot').inert = open;
+  }
   function buildTop() {
     $('#top').innerHTML = `<a class="top-name" href="#hero"><i></i>${D.title}</a>
       <nav class="top-nav">${D.nav.map(n => `<a href="#${n[0]}">${n[1]}</a>`).join('')}</nav>
       <button class="top-menu" type="button" aria-label="${D.menu}"><i></i><i></i></button>
       <a class="top-cta" data-crack href="${D.crack}">${D.hero.play}</a>`;
-    $('.top-menu').addEventListener('click', () => document.body.classList.toggle('menu'));
-    $('.top-nav').addEventListener('click', e => { if (e.target.closest('a')) document.body.classList.remove('menu'); });
+    const menu = $('.top-menu');
+    $('.top-nav').id = 'sections';
+    menu.setAttribute('aria-controls', 'sections');
+    menu.setAttribute('aria-expanded', 'false');
+    menu.addEventListener('click', () => setMenu(!document.body.classList.contains('menu')));
+    $('#top').addEventListener('click', e => { if (e.target.closest('a')) setMenu(false); });
+    matchMedia('(max-width:1280px)').addEventListener('change', () => setMenu(false));
     const s = $('#snd');
-    s.innerHTML = ['sfx', 'music'].map(k => `<button type="button" data-k="${k}"><span class="eq"><i></i><i></i><i></i></span><span></span></button>`).join('');
+    s.innerHTML = ['sfx', 'music'].map(k => `<button type="button" data-k="${k}" aria-label="${D.sound[k]}"><span class="eq"><i></i><i></i><i></i></span><span class="sound-label">${D.sound[k]}</span><span></span></button>`).join('');
     const paint = () => $$('button', s).forEach(b => { const k = b.dataset.k, v = Sound.get(k === 'sfx' ? 'sfx' : 'mus'); b.classList.toggle('on', v); b.lastChild.textContent = `${D.sound[k]} ${v ? D.sound.on : D.sound.off}`; b.setAttribute('aria-pressed', v); });
     s.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const k = b.dataset.k === 'sfx' ? 'sfx' : 'mus'; Sound.set(k, !Sound.get(k)); paint(); });
     paint();
@@ -151,7 +164,7 @@
     const chip = c => { const ch = D.chars[c]; return `<button class="rchip" type="button" data-c="${c}" style="--c:${ch.color}"><img src="${face(c)}" alt="" width="46" height="46"><span><b>${ch.name}</b><span>${ch.role}</span></span></button>`; };
     const chips = CODES.map(chip).join('');
     $('#hero').innerHTML = `
-      <video class="hv" muted playsinline loop preload="auto" poster="assets/video/hero-poster.jpg"><source src="assets/video/hero.mp4" type="video/mp4"></video>
+      <video class="hv" muted playsinline loop preload="auto" poster="assets/video/hero-poster.jpg"><source media="${portraitVideo}" src="assets/video/hero-mobile.mp4" type="video/mp4"><source src="assets/video/hero.mp4" type="video/mp4"></video>
       <div class="hero-shade"></div>
       <div class="hero-wm" aria-hidden="true">天魔神敎</div>
       <div class="hero-in">
@@ -214,7 +227,7 @@
   let storyIdx = -1;
   function story() {
     const s = $('.story'); if (!s) return;
-    const r = s.getBoundingClientRect(), tot = s.offsetHeight - innerHeight;
+    const r = s.getBoundingClientRect(), tot = Math.max(1, s.offsetHeight - $('.story-pin', s).offsetHeight);
     if (r.bottom < 0 || r.top > innerHeight) return;
     const p = clamp(-r.top / tot, 0, 1), n = D.about.beats.length, idx = Math.min(n - 1, Math.floor(p * n));
     $$('.story-prog i', s).forEach((e, i) => e.style.setProperty('--p', clamp(p * n - i, 0, 1)));
@@ -244,6 +257,27 @@
     $('.cards', sec).addEventListener('click', e => { const b = e.target.closest('.card'); if (b) Modal.open(b.dataset.c); });
   }
 
+  function centerItem(track, target, instant = false) {
+    if (track.scrollWidth <= track.clientWidth) return;
+    const pos = target.getBoundingClientRect(), box = track.getBoundingClientRect();
+    const left = track.scrollLeft + pos.left - box.left + (pos.width - box.width) / 2;
+    track.scrollTo({ left, behavior: instant || RM ? 'instant' : 'smooth' });
+  }
+  // 세로 스크롤과 두 손가락 확대는 브라우저에 맡긴다.
+  function swipe(el, change) {
+    let start;
+    el.addEventListener('touchstart', e => {
+      start = e.touches.length === 1 && !e.target.closest('button,.sk-thumbs') ? e.touches[0] : null;
+    }, { passive: true });
+    el.addEventListener('touchcancel', () => { start = null; }, { passive: true });
+    el.addEventListener('touchend', e => {
+      if (!start) return;
+      const end = e.changedTouches[0], dx = end.clientX - start.clientX, dy = end.clientY - start.clientY;
+      start = null;
+      if (Math.abs(dx) > Math.max(42, Math.abs(dy) * 1.6)) change(dx < 0 ? 1 : -1);
+    }, { passive: true });
+  }
+
   /* ── 03 절초 ── */
   const Skill = (() => {
     const DUR = 5200; let i = -1, busy = false, timer = null, live = false, hover = false, sk, a, b, sl, nameEl;
@@ -261,7 +295,8 @@
         const t = e.target.closest('.sk-thumbs button'), ar = e.target.closest('.sk-arrow');
         if (t) go(+t.dataset.i, true); else if (ar) go(i + (+ar.dataset.d), true); else if (e.target.closest('.sk-open')) Modal.open(CODES[i]);
       });
-      sk.addEventListener('pointerenter', () => { hover = true; sched(); });
+      swipe($('.sk-in', sk), dir => go(i + dir, true));
+      sk.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') { hover = true; sched(); } });
       sk.addEventListener('pointerleave', () => { hover = false; sched(); });
       new IntersectionObserver(es => { live = es[0].isIntersecting; if (live && i < 0) go(0); sched(); }, { threshold: .35 }).observe(sk);
     }
@@ -273,7 +308,11 @@
       im.onload = im.onerror = () => {
         sk.style.setProperty('--c', ch.color);
         $('.sk-no', sk).textContent = `${pad2(n + 1)} / ${CODES.length}`; $('.sk-who b', sk).textContent = ch.name; $('.sk-role', sk).textContent = ch.role;
-        $$('.sk-thumbs button', sk).forEach((t, k) => { t.classList.toggle('on', k === n); if (k === n && t.scrollIntoView && user) t.parentNode.scrollTo({ left: t.offsetLeft - t.parentNode.clientWidth / 2 + 27, behavior: 'smooth' }); });
+        $$('.sk-thumbs button', sk).forEach((t, k) => {
+          t.classList.toggle('on', k === n);
+          t.setAttribute('aria-pressed', String(k === n));
+          if (k === n && (user || narrow.matches)) centerItem(t.parentNode, t);
+        });
         nameEl.classList.remove('go'); nameEl.style.setProperty('--n', [...ch.skill].length); nameEl.innerHTML = nameHtml(ch); void nameEl.offsetWidth; nameEl.classList.add('go');
         const done = () => { a.style.transition = 'none'; sk.classList.remove('live'); a.src = im.src; void a.offsetWidth; a.style.transition = ''; sk.classList.add('live'); b.classList.remove('go'); busy = false; sched(); };
         if (first || RM) { done(); return; }
@@ -397,8 +436,10 @@
     const coast = 'M905 0C880 50 852 92 832 128C858 142 902 138 940 160C958 178 932 198 902 206C926 252 950 300 968 338C992 374 962 412 938 440C954 500 942 562 916 612C892 660 852 700 804 720';
     const sea = [[956, 40], [898, 104], [972, 206], [984, 286], [988, 430], [972, 506], [956, 604], [934, 664], [890, 700], [962, 120]].map(p => `M${p[0] - 16} ${p[1]}q8 -7 16 0t16 0`).join('');
     const grid = Array.from({ length: 9 }, (_, i) => `<line x1="${(i + 1) * 100}" y1="0" x2="${(i + 1) * 100}" y2="720"/>`).join('') + Array.from({ length: 6 }, (_, i) => `<line x1="0" y1="${(i + 1) * 103}" x2="1000" y2="${(i + 1) * 103}"/>`).join('');
-    const nodes = N.map((n, i) => `<g class="node" data-i="${i}" style="--i:${i}" transform="translate(${n.x} ${n.y})" tabindex="0" role="button" aria-label="${n.name} ${n.note}"><circle class="pulse" r="9"/><circle class="dot" r="7"/><text class="nm" text-anchor="middle" y="${n.below ? 31 : -15}">${n.name}</text><text class="nt" text-anchor="middle" y="${n.below ? 47 : -36}">${n.note}</text></g>`).join('');
-    $('#map').innerHTML = `${wm(M, 'l')}<div class="wrap">${hd(M, 'r')}<div class="map-grid"><div class="map-box" data-r="left"><svg viewBox="0 0 1000 720" role="img" aria-label="${M.h}">
+    const nodes = N.map((n, i) => `<g class="node" data-i="${i}" style="--i:${i}" transform="translate(${n.x} ${n.y})" tabindex="0" role="button" aria-label="${n.name} ${n.note}"><circle r="32" fill="transparent"/><circle class="pulse" r="9"/><circle class="dot" r="7"/><text class="nm" text-anchor="middle" y="${n.below ? 31 : -15}">${n.name}</text><text class="nt" text-anchor="middle" y="${n.below ? 47 : -36}">${n.note}</text></g>`).join('');
+    $('#map').innerHTML = `${wm(M, 'l')}<div class="wrap">${hd(M, 'r')}<div class="map-grid">
+      <div class="map-picks" role="group" aria-label="지역 선택">${N.map((n, i) => `<button type="button" data-i="${i}">${n.name}</button>`).join('')}</div>
+      <div class="map-box" data-r="left"><svg viewBox="0 0 1000 720" role="img" aria-label="${M.h}">
       <defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#dcb872" stop-opacity=".05"/><stop offset="1" stop-color="#dcb872" stop-opacity=".16"/></linearGradient></defs>
       <g class="grid">${grid}</g><path d="${coast}L0 720L0 0Z" fill="url(#lg)"/><path class="sea" d="${sea}"/>
       <g transform="translate(64 78)"><circle class="cps" r="27"/><circle class="cps" r="20" stroke-dasharray="2 5"/><path class="cps" d="M0 -34L7 0L0 34L-7 0Z" style="fill:#dcb87233"/><text class="cpt" text-anchor="middle" y="-40">北</text></g><path class="land" d="${coast}" style="fill:none" pathLength="1" />
@@ -409,9 +450,15 @@
       ${M.regions.map(r => `<text class="rg" x="${r[1]}" y="${r[2]}" text-anchor="middle">${r[0]}</text>`).join('')}
       <path class="road" d="${roads}"/>${nodes}</svg></div><aside class="map-side" data-r="right"></aside></div></div>`;
     $$('#map [pathLength]').forEach(p => p.style.setProperty('--len', 1));
-    const side = $('.map-side');
+    const side = $('.map-side'), mb = $('.map-box'), picks = $('.map-picks');
+    function centerRegion(instant) {
+      centerItem(mb, $('.node.on .dot', mb), instant);
+      centerItem(picks, $('[aria-pressed="true"]', picks), instant);
+    }
     const pick = (i, quiet) => {
       const n = N[i]; $$('.node').forEach((g, k) => g.classList.toggle('on', k === i));
+      $$('button', picks).forEach((b, k) => b.setAttribute('aria-pressed', String(i === k)));
+      if (!quiet) centerRegion(false);
       side.classList.remove('swap'); void side.offsetWidth; side.classList.add('swap');
       side.innerHTML = `<div class="plq-one"><img src="${IMG}${n.place}" alt=""></div><h3><small>${n.note}</small>${n.name}</h3><div class="map-who">${n.who.map(c => { const ch = D.chars[c]; return `<button type="button" data-c="${c}" style="--c:${ch.color}"><img src="${IMG}art/${c}.webp" alt=""><span class="who-t"><span><b>${ch.name}</b><span>${ch.role} · ${ch.info}</span></span><em>${M.open}</em></span></button>`; }).join('')}</div>`;
       if (!quiet) Sound.play('pluck');
@@ -420,7 +467,12 @@
     $('.map-box').addEventListener('keydown', e => { const g = e.target.closest('.node'); if (g && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); pick(+g.dataset.i); } });
     side.addEventListener('click', e => { const b = e.target.closest('button'); if (b) Modal.open(b.dataset.c); });
     pick(0, true);
-    const mb = $('.map-box'); requestAnimationFrame(() => { mb.scrollLeft = (mb.scrollWidth - mb.clientWidth) * .45; });
+    picks.addEventListener('click', e => {
+      const b = e.target.closest('button');
+      if (b) pick(+b.dataset.i);
+    });
+    requestAnimationFrame(() => centerRegion(true));
+    new ResizeObserver(() => centerRegion(true)).observe(mb);
   }
 
   /* ── 07 인물 관계 ── */
@@ -440,9 +492,15 @@
     $('#places').innerHTML = `${wm(P)}<div class="wrap">${hd(P)}</div><div class="plq-rows">${P.rows.map(r => { const it = r.map(k => `<figure class="plq"><img loading="lazy" src="${IMG}place/${k}.webp" alt="${P.names[k]}" title="${P.names[k]}"></figure>`).join(''); return `<div class="plq-row"><div class="plq-track">${it}${it}</div></div>`; }).join('')}</div>`;
     plqRows = $$('.plq-track').map((el, i) => ({ el, x: 0, dir: i % 2 ? 1 : -1, sp: .32 + (i % 3) * .1 }));
     let vis = false, lastY = scrollY, vel = 0;
-    new IntersectionObserver(es => { vis = es[0].isIntersecting; }, { rootMargin: '200px' }).observe($('.plq-rows'));
+    new IntersectionObserver(es => {
+      const active = es[0].isIntersecting && !RM;
+      if (!vis && active) { lastY = scrollY; vel = 0; requestAnimationFrame(tick); }
+      vis = active;
+    }, { rootMargin: '200px' }).observe($('.plq-rows'));
     const tick = () => {
-      requestAnimationFrame(tick); if (!vis || RM || document.hidden) return;
+      if (!vis) return;
+      requestAnimationFrame(tick);
+      if (document.hidden) return;
       const y = scrollY; vel += ((y - lastY) - vel) * .12; lastY = y;
       for (const r of plqRows) {
         const half = r.el.scrollWidth / 2; if (!half) continue;
@@ -451,7 +509,6 @@
         r.el.style.transform = `translate3d(${r.x.toFixed(1)}px,0,0)`;
       }
     };
-    requestAnimationFrame(tick);
   }
 
   /* ── 09 영상 ── */
@@ -485,9 +542,14 @@
         <div class="m-art"><img src="${IMG}${th[0][1]}" alt="${ch.name}"><span class="m-cap">${th[0][0]}</span></div>
         <div class="m-body"><div class="m-role">${ch.role} · ${ch.base}</div><h3>${ch.name}<small>${ch.info}</small></h3><p class="m-desc">${ch.desc}</p>
           <div class="m-quote"><small>${D.cast.quoteLabel}</small>“${ch.quote}”</div>
-          <button class="btn btn-red m-skill" type="button"><small>${D.cast.skillBtn}</small>${ch.skill}<i class="han" lang="zh-Hant">${ch.han}</i><span class="ar"></span></button>
-          <div class="m-th-lab">${D.cast.sceneLabel}</div><div class="m-thumbs">${th.map((t, k) => `<button type="button" data-k="${k}"${k ? '' : ' class="on"'}><img loading="lazy" src="${IMG}${t[1]}" alt=""><span>${t[0]}</span></button>`).join('')}</div>
+          <button class="btn btn-red m-skill" type="button"><small>${D.cast.skillBtn}</small><span class="m-tech">${ch.skill}</span><i class="han" lang="zh-Hant">${ch.han}</i><span class="ar"></span></button>
+          <div class="m-th-lab">${D.cast.sceneLabel}</div><div class="m-thumbs" role="group" aria-label="${D.cast.sceneLabel}">${th.map((t, k) => `<button type="button" data-k="${k}" aria-pressed="${k === 0}"${k ? '' : ' class="on"'}><img loading="lazy" src="${IMG}${t[1]}" alt=""><span>${t[0]}</span></button>`).join('')}</div>
           <div class="m-navs"><button type="button" data-go="${pv}">← ${D.chars[pv].name}</button><button type="button" data-go="${nx}">${D.chars[nx].name} →</button></div></div></div>`;
+      const thumbs = $$('.m-thumbs button', m);
+      swipe($('.m-art', m), dir => {
+        const active = thumbs.findIndex(b => b.classList.contains('on'));
+        thumbs[(active + dir + thumbs.length) % thumbs.length].click();
+      });
       m._th = th; m.classList.add('on'); document.documentElement.style.overflow = 'hidden'; Sound.play('whoosh'); Skill.sched();
     }
     function close() { if (!m.classList.contains('on')) return; m.classList.remove('on'); m.innerHTML = ''; document.documentElement.style.overflow = ''; cur = null; Skill.sched(); }
@@ -496,8 +558,18 @@
       const t = e.target.closest('.m-thumbs button'), g = e.target.closest('[data-go]');
       if (t) {
         const th = m._th[+t.dataset.k], img = $('.m-art img', m);
-        $$('.m-thumbs button', m).forEach(b => b.classList.toggle('on', b === t));
-        img.classList.add('out'); const im = new Image(); im.onload = im.onerror = () => { img.src = im.src; $('.m-cap', m).textContent = th[0]; img.classList.remove('out'); }; im.src = IMG + th[1]; Sound.play('tap');
+        $$('.m-thumbs button', m).forEach(b => {
+          b.classList.toggle('on', b === t);
+          b.setAttribute('aria-pressed', String(b === t));
+        });
+        img.classList.add('out'); const im = new Image(); im.onload = () => {
+          if (!m.contains(t) || !t.classList.contains('on')) return;
+          const art = img.parentElement, scene = +t.dataset.k !== 0;
+          art.classList.toggle('scene', scene);
+          art.style.setProperty('--scene', scene ? `url("${im.src}")` : 'none');
+          img.src = im.src; $('.m-cap', m).textContent = th[0]; img.classList.remove('out');
+        };
+        im.onerror = () => img.classList.remove('out'); im.src = IMG + th[1]; Sound.play('tap');
       } else if (g) open(g.dataset.go);
       else if (e.target.closest('.m-skill')) Skill.full(cur, e);
     });
@@ -540,15 +612,17 @@
 
   /* ── 손이 닿을 때마다 ── */
   function touch() {
-    addEventListener('pointerdown', e => {
+    function tap(e) {
       if (!Gate.opened || e.button > 0) return;
       Fx.slash(e.clientX, e.clientY, false);
       if (!e.target.closest('.vn-screen,.sk,.pv-frame')) Sound.play('tap');
-    });
+    }
+    addEventListener('pointerdown', e => { if (e.pointerType === 'mouse') tap(e); });
+    addEventListener('click', e => { if (e.pointerType && e.pointerType !== 'mouse') tap(e); });
     let lastTick = 0;
     document.addEventListener('pointerover', e => { if (!FINE) return; const t = e.target.closest('a,button,.node'); if (t && performance.now() - lastTick > 70) { lastTick = performance.now(); Sound.play('tick'); } });
     document.addEventListener('click', e => { const a = e.target.closest('[data-crack]'); if (a && D.crack === '#') { e.preventDefault(); toast(D.crackWait); } });
-    addEventListener('keydown', e => { if (e.key !== 'Escape') return; const f = $('#skillfx'); if (f.classList.contains('on')) { f.classList.remove('on'); f.innerHTML = ''; } else if ($('#modal').classList.contains('on')) Modal.close(); else document.body.classList.remove('menu'); });
+    addEventListener('keydown', e => { if (e.key !== 'Escape') return; const f = $('#skillfx'); if (f.classList.contains('on')) { f.classList.remove('on'); f.innerHTML = ''; } else if ($('#modal').classList.contains('on')) Modal.close(); else setMenu(false); });
     $('#skillfx').addEventListener('click', () => { const f = $('#skillfx'); f.classList.remove('on'); f.innerHTML = ''; });
     if (FINE && !RM) {
       const cur = $('#cur'); let cx = 0, cy = 0, tx = 0, ty = 0;
